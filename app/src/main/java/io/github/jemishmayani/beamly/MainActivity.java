@@ -58,6 +58,7 @@ public class MainActivity extends Activity {
     private WebView web;
     private ValueCallback<Uri[]> picking;
     private volatile Uri incoming;
+    private volatile String bars = "0,0,0,0"; // top, right, bottom, left, in page pixels
 
     @Override
     protected void onCreate(Bundle state) {
@@ -69,7 +70,7 @@ public class MainActivity extends Activity {
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
         root.addView(web, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
-        keepClearOfSystemBars(root);
+        drawBehindSystemBars(root);
 
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -87,18 +88,33 @@ public class MainActivity extends Activity {
         web.loadUrl(START);
     }
 
-    /** Android 15 and later draw apps edge to edge, so the page is padded away from the bars. */
-    private void keepClearOfSystemBars(View root) {
+    /** The page draws behind the system bars and is told how much space to leave for them. */
+    @SuppressWarnings("deprecation")
+    private void drawBehindSystemBars(View root) {
+        getWindow().setNavigationBarContrastEnforced(false);
+        if (Build.VERSION.SDK_INT >= 30) {
+            getWindow().setDecorFitsSystemWindows(false);
+        } else {
+            root.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                    | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+        }
         root.setOnApplyWindowInsetsListener((v, in) -> {
+            float d = getResources().getDisplayMetrics().density;
+            int t, r, b, l;
             if (Build.VERSION.SDK_INT >= 30) {
-                Insets i = in.getInsets(WindowInsets.Type.systemBars()
-                        | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
-                v.setPadding(i.left, i.top, i.right, i.bottom);
-                return WindowInsets.CONSUMED;
+                Insets i = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                t = i.top; r = i.right; b = i.bottom; l = i.left;
+            } else {
+                t = in.getSystemWindowInsetTop();
+                r = in.getSystemWindowInsetRight();
+                b = in.getSystemWindowInsetBottom();
+                l = in.getSystemWindowInsetLeft();
             }
-            v.setPadding(in.getSystemWindowInsetLeft(), in.getSystemWindowInsetTop(),
-                    in.getSystemWindowInsetRight(), in.getSystemWindowInsetBottom());
-            return in.consumeSystemWindowInsets();
+            bars = Math.round(t / d) + "," + Math.round(r / d) + "," + Math.round(b / d) + "," + Math.round(l / d);
+            if (web != null) {
+                web.evaluateJavascript("window.beamlyInsets && beamlyInsets(" + bars + ")", null);
+            }
+            return in;
         });
     }
 
@@ -232,6 +248,11 @@ public class MainActivity extends Activity {
     private class Bridge {
         private Uri saving;
         private OutputStream out;
+
+        @JavascriptInterface
+        public String insets() {
+            return bars;
+        }
 
         @JavascriptInterface
         public boolean hasIncoming() {

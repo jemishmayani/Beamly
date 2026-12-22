@@ -2,9 +2,10 @@
 <resources>
     <style name="Beamly" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/window</item>
-        <item name="android:statusBarColor">@color/window</item>
-        <item name="android:navigationBarColor">@color/window</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowSplashScreenBackground">@color/ic_launcher_background</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
     </style>
 </resources>

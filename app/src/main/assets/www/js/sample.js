@@ -1,6 +1,6 @@
 // A drawn forest, so people can try the app without giving it a photo.
 export function samplePhoto() {
-  const c=document.createElement('canvas');c.width=2400;c.height=3000;const g=c.getContext('2d');g.scale(2,2);let s=11;const r=()=>(s=(s*16807)%2147483647)/2147483647;
+  const c=document.createElement('canvas');c.width=2400;c.height=3000;const g=c.getContext('2d',{willReadFrequently:true});g.scale(2,2);let s=11;const r=()=>(s=(s*16807)%2147483647)/2147483647;
   let f=g.createLinearGradient(0,0,0,1500);f.addColorStop(0,'#dfe6cf');f.addColorStop(.6,'#a9b795');f.addColorStop(1,'#4d5a3f');g.fillStyle=f;g.fillRect(0,0,1200,1500);
   const tree=(x,w,col,n)=>{g.fillStyle=g.strokeStyle=col;g.beginPath();g.moveTo(x-w,1500);g.quadraticCurveTo(x-w*.45,900,x-w*.4,-20);g.lineTo(x+w*.4,-20);g.quadraticCurveTo(x+w*.5,900,x+w*1.1,1500);g.fill();
     for(let i=0;i<n;i++){const y=40+r()*620,d=r()<.5?-1:1,l=w*(3+r()*5);g.lineWidth=w*.16;g.beginPath();g.moveTo(x,y);g.quadraticCurveTo(x+d*l*.5,y-10,x+d*l,y-l*.45);g.stroke();

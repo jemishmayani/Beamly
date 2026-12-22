@@ -1,5 +1,5 @@
 // Draws the photo, its adjustments and every layer with WebGL 2.
-import { VERT, BASE, EFFECT, LIGHT, SHOW } from './shaders.js';
+import { VERT, BASE, EFFECT, LIGHT, AMBIENT, SHOW } from './shaders.js';
 
 const BLEND = { screen: 0, multiply: 1, normal: 2, add: 3, overlay: 4, softlight: 5 };
 const LOCAL = new Set(['light_volume', 'lens_flares', 'lightning', 'light_leaks', 'sun_rays', 'aurora']); // not repeated past their edges
@@ -17,11 +17,13 @@ export class Engine {
   init() {
     const gl = this.gl;
     this.max = Math.min(4096, gl.getParameter(gl.MAX_TEXTURE_SIZE));
-    this.prog = {}; for (const [k, src] of Object.entries({ BASE, EFFECT, LIGHT, SHOW })) this.prog[k] = this.program(src);
+    this.prog = {}; for (const [k, src] of Object.entries({ BASE, EFFECT, LIGHT, AMBIENT, SHOW })) this.prog[k] = this.program(src);
     const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    this.buf = [this.target(), this.target()]; this.bw = this.bh = 0;
+    this.buf = null; this.bw = this.bh = 0;
+    const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+    this.info = { gpu: String(gl.getParameter(dbg ? dbg.UNMASKED_RENDERER_WEBGL : gl.RENDERER)), max: gl.getParameter(gl.MAX_TEXTURE_SIZE), photo: '' };
     this.white = this.texture(); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255]));
     this.masks = new WeakMap(); this.photo = null;
   }
@@ -48,20 +50,52 @@ export class Engine {
     return t;
   }
 
-  target() { const gl = this.gl, t = this.texture(), f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); return { t, f }; }
-
+  // Storage is fixed before a texture is attached or filled. Some phone drivers fail otherwise.
   resize(w, h) {
-    if (this.bw === w && this.bh === h) return;
+    if (this.buf && this.bw === w && this.bh === h) return;
     const gl = this.gl; this.bw = w; this.bh = h;
-    for (const b of this.buf) { gl.bindTexture(gl.TEXTURE_2D, b.t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); }
+    for (const b of this.buf || []) { gl.deleteFramebuffer(b.f); gl.deleteTexture(b.t); }
+    this.buf = [0, 1].map(() => {
+      const t = this.texture(0, true), f = gl.createFramebuffer();
+      gl.texStorage2D(gl.TEXTURE_2D, levels(w, h), gl.RGBA8, w, h);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+      return { t, f };
+    });
+  }
+
+  // Sends plain pixels in strips. Handing a canvas straight to WebGL gives a black picture on some phones.
+  upload(src, mip) {
+    const gl = this.gl, w = src.width, h = src.height, x = src.getContext('2d'), t = this.texture(0, mip);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.texStorage2D(gl.TEXTURE_2D, mip ? levels(w, h) : 1, gl.RGBA8, w, h);
+    for (let y = 0; y < h; y += 512) { const n = Math.min(512, h - y), d = x.getImageData(0, y, w, n).data; gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y, w, n, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(d.buffer, d.byteOffset, d.byteLength)); }
+    if (mip) gl.generateMipmap(gl.TEXTURE_2D);
+    return t;
   }
 
   setPhoto(src) {
     const gl = this.gl; if (this.photo) gl.deleteTexture(this.photo);
     this.source = src; this.w = src.width; this.h = src.height;
-    this.photo = this.texture(0, true);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src); gl.generateMipmap(gl.TEXTURE_2D);
+    // Draw it small, read it back and compare. If the phone got it wrong, try a gentler way.
+    const tries = [[4096, true], [2048, true], [2048, false], [1024, false]]; let ok = false;
+    for (const [m, mip] of tries) {
+      const c = shrink(src, m); if (this.photo && ok === false) gl.deleteTexture(this.photo);
+      this.photo = this.upload(c, mip); ok = this.check(c);
+      this.info.photo = `${src.width}x${src.height}, sent as ${c.width}x${c.height}${mip ? '' : ' plain'}, ${ok ? 'ok' : 'failed'}`;
+      if (ok) break;
+    }
+    return ok;
+  }
+
+  check(src) {
+    const gl = this.gl, N = 16, c = document.createElement('canvas'); c.width = c.height = N;
+    const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(src, 0, 0, N, N); const want = x.getImageData(0, 0, N, N).data, got = new Uint8Array(N * N * 4);
+    const bw = this.bw, bh = this.bh; this.resize(N, N);
+    this.pass('BASE', this.buf[0], [0, 0, 1, 1], -1, {}, { photo: this.photo });
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.buf[0].f); gl.readPixels(0, 0, N, N, gl.RGBA, gl.UNSIGNED_BYTE, got); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    if (bw) this.resize(bw, bh);
+    let a = 0, b = 0; for (let i = 0; i < want.length; i += 4) { a += want[i] + want[i + 1] + want[i + 2]; b += got[i] + got[i + 1] + got[i + 2]; }
+    return b > a * .4 - 200;
   }
 
   // Half-size textures while editing; full 3072 x 4096 when zoomed in or saving.
@@ -77,7 +111,9 @@ export class Engine {
     if (!full || this.max < 4096) Object.assign(o, { resizeWidth: 1536, resizeHeight: 2048, resizeQuality: 'high' });
     const img = await createImageBitmap(blob, o), gl = this.gl;
     const t = this.texture(gl.MIRRORED_REPEAT, true);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img); gl.generateMipmap(gl.TEXTURE_2D); img.close();
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); // same as the bitmap, so nothing is converted twice
+    gl.texStorage2D(gl.TEXTURE_2D, levels(img.width, img.height), gl.RGBA8, img.width, img.height);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, img); gl.generateMipmap(gl.TEXTURE_2D); img.close();
     return t;
   }
 
@@ -91,7 +127,10 @@ export class Engine {
     if (!m) return this.white;
     const gl = this.gl; let e = this.masks.get(m);
     if (!e) { e = { t: this.texture(), v: -1 }; this.masks.set(m, e); }
-    if (e.v !== m.v) { e.v = m.v; gl.bindTexture(gl.TEXTURE_2D, e.t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, m.c); }
+    if (e.v !== m.v) {
+      e.v = m.v; const d = m.c.getContext('2d').getImageData(0, 0, m.c.width, m.c.height).data; gl.bindTexture(gl.TEXTURE_2D, e.t); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, m.c.width, m.c.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(d.buffer, d.byteOffset, d.byteLength));
+    }
     return e.t;
   }
 
@@ -99,6 +138,7 @@ export class Engine {
     const gl = this.gl, { p, u } = this.prog[name];
     gl.useProgram(p); gl.bindFramebuffer(gl.FRAMEBUFFER, out ? out.f : null); gl.viewport(0, 0, this.bw, this.bh);
     const all = { region, flip, size: [this.w, this.h], ...uni }; let n = 0;
+    if (name === 'BASE') for (const k of ['exposure', 'contrast', 'highlights', 'shadows', 'warmth', 'tint', 'saturation', 'fade', 'vignette', 'grain', 'sharpen']) all[k] ??= 0;
     for (const [k, t] of Object.entries(tex)) if (u[k]) { gl.activeTexture(gl.TEXTURE0 + n); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(u[k][0], n++); }
     for (const [k, v] of Object.entries(all)) {
       if (!u[k] || k in tex) continue; const [l, type] = u[k];
@@ -128,7 +168,8 @@ export class Engine {
   }
 
   // Draws the visible region. Effects that are still loading appear as soon as they arrive.
-  draw(doc, region, w, h, full, bg) {
+  // glass: panels to draw, as [left, top, width, height] in canvas pixels.
+  draw(doc, region, w, h, full, glass, dpr) {
     if (this.lost || !this.photo) return;
     if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
     this.resize(w, h);
@@ -139,15 +180,18 @@ export class Engine {
       if (!want) this.load(y.fx, sharp).then(() => this.onReady(), () => this.onReady(y.fx));
       return this.tex.get(y.fx)?.t || this.tex.get(y.fx + '@full')?.t;
     };
-    const i = this.compose(doc, region, 1, get);
-    this.pass('SHOW', null, region, 1, { bg }, { under: this.buf[i].t });
+    const i = this.compose(doc, region, 1, get), gl = this.gl, back = this.buf[1 - i], g = {};
+    this.pass('AMBIENT', back, region, 1, {}, { under: this.buf[i].t, photo: this.photo });
+    gl.bindTexture(gl.TEXTURE_2D, back.t); gl.generateMipmap(gl.TEXTURE_2D);
+    for (let k = 0; k < 6; k++) { const r = glass[k]; g['g' + k] = r ? [r[0] + r[2] / 2, r[1] + r[3] / 2, r[2] / 2, r[3] / 2] : [0, 0, 0, 0]; }
+    this.pass('SHOW', null, region, 1, { ...g, view: [w, h], dpr, round_: 28 }, { under: back.t });
     if (!sharp) for (const k of [...this.tex.keys()]) if (k.endsWith('@full') && this.tex.get(k).t && this.tex.get(k.slice(0, -5))?.t) this.drop(k);
     this.trim(ids);
   }
 
   // Saves in tiles, so a 16-megapixel photo never needs one huge buffer.
   async render(doc, W, H, progress) {
-    const gl = this.gl, T = 1024, out = document.createElement('canvas'), x = out.getContext('2d'), layers = doc.layers.filter(y => y.on && y.fx), ids = [...new Set(layers.map(y => y.fx))];
+    const gl = this.gl, T = 1024, out = document.createElement('canvas'), x = out.getContext('2d', { willReadFrequently: true }), layers = doc.layers.filter(y => y.on && y.fx), ids = [...new Set(layers.map(y => y.fx))];
     out.width = W; out.height = H;
     const full = ids.length <= 3 && Math.max(W, H) > 2048;
     for (const id of ids) await this.load(id, full);
@@ -167,3 +211,9 @@ export class Engine {
 }
 
 export const hex = c => [1, 3, 5].map(i => parseInt(c.substr(i, 2), 16) / 255);
+const levels = (w, h) => Math.floor(Math.log2(Math.max(w, h))) + 1;
+function shrink(src, max) {
+  const k = Math.min(1, max / Math.max(src.width, src.height)); if (k === 1) return src;
+  const c = document.createElement('canvas'); c.width = Math.round(src.width * k); c.height = Math.round(src.height * k);
+  c.getContext('2d', { willReadFrequently: true }).drawImage(src, 0, 0, c.width, c.height); return c;
+}

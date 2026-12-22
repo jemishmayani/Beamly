@@ -26,3 +26,5 @@ export async function incoming() {
   if (!A || !A.hasIncoming()) return null;
   const r = await fetch('/incoming?' + Date.now()); return r.ok ? r.blob() : null;
 }
+// Space taken by the status bar, navigation bar and camera cut-out: top,right,bottom,left.
+export const insets = () => A?.insets ? A.insets() : null;

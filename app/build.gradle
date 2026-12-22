@@ -16,7 +16,7 @@ android {
         targetSdk 36
         // Raise both for every update. On GitHub, the build number is used for the code.
         versionCode Integer.parseInt(System.getenv('BEAMLY_VERSION_CODE') ?: '1')
-        versionName '1.0.0'
+        versionName '1.1.0'
     }
 
     signingConfigs {
@@ -32,6 +32,7 @@ android {
 
     buildTypes {
         debug {
+            versionNameSuffix '-test'
             applicationIdSuffix '.debug' // lets the test app sit beside the Play Store one
         }
         release {
