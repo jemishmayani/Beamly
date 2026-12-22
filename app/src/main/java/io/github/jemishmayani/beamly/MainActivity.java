@@ -64,9 +64,9 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(Color.rgb(23, 16, 12));
+        root.setBackgroundColor(Color.rgb(16, 19, 22));
         web = new WebView(this);
-        web.setBackgroundColor(Color.rgb(23, 16, 12));
+        web.setBackgroundColor(Color.rgb(16, 19, 22));
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
         root.addView(web, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);

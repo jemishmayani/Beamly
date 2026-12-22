@@ -1,8 +1,9 @@
 // Draws the photo, its adjustments and every layer with WebGL 2.
+import { EFFECTS } from './effects.js';
 import { VERT, BASE, EFFECT, LIGHT, AMBIENT, SHOW } from './shaders.js';
 
 const BLEND = { screen: 0, multiply: 1, normal: 2, add: 3, overlay: 4, softlight: 5 };
-const LOCAL = new Set(['light_volume', 'lens_flares', 'lightning', 'light_leaks', 'sun_rays', 'aurora']); // not repeated past their edges
+const FX = Object.fromEntries(EFFECTS.map(e => [e.id, e]));
 
 export class Engine {
   constructor(canvas, onReady) {
@@ -143,7 +144,7 @@ export class Engine {
     for (const [k, v] of Object.entries(all)) {
       if (!u[k] || k in tex) continue; const [l, type] = u[k];
       if (type === gl.FLOAT) gl.uniform1f(l, v); else if (type === gl.INT) gl.uniform1i(l, v);
-      else if (type === gl.FLOAT_VEC2) gl.uniform2fv(l, v); else if (type === gl.FLOAT_VEC3) gl.uniform3fv(l, v); else gl.uniform4fv(l, v);
+      else if (type === gl.INT_VEC2) gl.uniform2iv(l, v); else if (type === gl.FLOAT_VEC2) gl.uniform2fv(l, v); else if (type === gl.FLOAT_VEC3) gl.uniform3fv(l, v); else gl.uniform4fv(l, v);
     }
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.activeTexture(gl.TEXTURE0);
   }
@@ -158,8 +159,8 @@ export class Engine {
       else {
         const t = get(y); if (!t) continue;
         this.pass('EFFECT', this.buf[1 - i], region, flip, {
-          opacity: y.opacity, scale: y.scale, angle: y.angle, hue: y.hue * Math.PI, sat: y.sat, bright: y.bright, blur: y.blur, shift: [y.x, y.y],
-          mirror: [y.fh ? -1 : 1, y.fv ? -1 : 1], blend: BLEND[y.blend], cover: Math.max(1, this.w / this.h / .75), tile: LOCAL.has(y.fx.split('-')[0]) ? 0 : 1,
+          opacity: y.opacity, scale: y.scale, angle: y.angle, hue: y.hue * Math.PI, sat: y.sat, bright: y.bright, blur: y.blur, pos: [y.x, y.y], pivot: FX[y.fx].pivot,
+          mirror: [y.fh ? -1 : 1, y.fv ? -1 : 1], blend: BLEND[y.blend], cover: Math.max(1, this.w / this.h / .75) * FX[y.fx].size, edge: FX[y.fx].edge,
         }, { under, tex: t, mask });
       }
       i = 1 - i;

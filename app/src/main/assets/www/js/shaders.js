@@ -48,11 +48,13 @@ void main(){
 export const EFFECT = HEAD + `
 uniform sampler2D under, tex, mask;
 uniform float opacity, scale, angle, hue, sat, bright, blur, cover;
-uniform vec2 shift, mirror;
-uniform int blend, tile;
+uniform vec2 pos, pivot, mirror; // pos: the source in the photo. pivot: the same point in the effect.
+uniform ivec2 edge;       // across, down: 0 nothing, 1 repeat, 2 mirror, 3 carry the edge on, 4 repeat exactly
+uniform int blend;
 vec3 turn(vec3 c, float a){ const vec3 k = vec3(.57735); return c * cos(a) + cross(k, c) * sin(a) + k * dot(k, c) * (1. - cos(a)); }
-vec4 pick(vec2 t){
-  if (blur <= .001) return texture(tex, t);
+vec4 pick(vec2 t, vec2 gx, vec2 gy, float far){
+  if (far > 0.) return textureLod(tex, t, 3. + log2(1. + far * 60.));
+  if (blur <= .001) return textureGrad(tex, t, gx, gy);
   float r = blur * blur * .12, lod = max(0., log2(r * float(textureSize(tex, 0).y) * .38));
   vec4 s = textureLod(tex, t, lod) * 1.5; float w = 1.5;
   for (int i = 0; i < 24; i++) {
@@ -61,15 +63,33 @@ vec4 pick(vec2 t){
   }
   return s / w;
 }
+// Repeats the picture without a seam: just past a border, its mirror image melts into the next copy.
+// x = main position, y = mirrored position, z = how much of the mirror to use.
+vec3 along(float u, int mode){
+  if (mode == 4) return vec3(fract(u), 0., 0.);
+  if (mode != 1 || (u >= 0. && u <= 1.)) return vec3(u, u, 0.);
+  float f = fract(u); return vec3(f, 1. - f, 1. - smoothstep(0., .24, u > 1. ? f : 1. - f));
+}
+vec4 field(vec2 t){
+  vec2 gx = dFdx(t), gy = dFdy(t), out2 = max(max(-t, t - 1.), 0.);
+  if (edge.x == 0 && (out2.x > 0. || out2.y > 0.)) return vec4(0., 0., 0., 1.);
+  if (edge.x == 3) return pick(clamp(t, .02, .98), gx, gy, max(out2.x, out2.y));
+  vec3 a = along(t.x, edge.x), b = along(t.y, edge.y);
+  vec4 s = vec4(0.);
+  float w = (1. - a.z) * (1. - b.z); if (w > .002) s += w * pick(vec2(a.x, b.x), gx, gy, 0.);
+  w = a.z * (1. - b.z); if (w > .002) s += w * pick(vec2(a.y, b.x), gx, gy, 0.);
+  w = (1. - a.z) * b.z; if (w > .002) s += w * pick(vec2(a.x, b.y), gx, gy, 0.);
+  w = a.z * b.z; if (w > .002) s += w * pick(vec2(a.y, b.y), gx, gy, 0.);
+  return s;
+}
 void main(){
   vec3 b = texelFetch(under, ivec2(gl_FragCoord.xy), 0).rgb;
   float asp = size.x / size.y, cs = cos(angle), sn = sin(angle);
-  vec2 p = (uv - .5 - shift) * vec2(asp, 1.);
+  vec2 p = (uv - pos) * vec2(asp, 1.);
   p = vec2(p.x * cs + p.y * sn, -p.x * sn + p.y * cs) / (cover * scale);
-  vec2 t = p * mirror / vec2(.75, 1.) + .5;
+  vec2 t = p * mirror / vec2(.75, 1.) + pivot;
   float k = opacity * texture(mask, uv).r;
-  if (tile == 0) { vec2 e = smoothstep(vec2(0.), vec2(.05), min(t, 1. - t)); if (scale < 1. || shift != vec2(0.) || angle != 0.) k *= e.x * e.y; }
-  vec4 s = pick(t);
+  vec4 s = field(t);
   float a = s.a; vec3 c = a > 0. ? s.rgb / a : vec3(0.);
   if (hue != 0.) c = clamp(turn(c, hue), 0., 1.);
   c = mix(vec3(luma(c)), c, sat);
@@ -148,7 +168,7 @@ void main(){
     vec2 q = uv + vec2(cos(a), sin(a)) * f * .11; q = 1. - abs(1. - mod(q, 2.));
     s += textureLod(photo, q, lod).rgb;
   }
-  o = vec4(s / 16. * .42 + vec3(.05, .03, .02), 1.);
+  o = vec4(s / 16. * .42 + vec3(.032, .036, .042), 1.);
 }`;
 
 // Liquid glass. Each panel bends, blurs and tints what is behind it, with a lit rim.
@@ -176,7 +196,7 @@ void glass(vec4 g, vec2 p, inout vec3 c){
   }
   s /= 12.;
   s = mix(vec3(luma(s)), s, 1.35);
-  s = s * .50 + vec3(.085, .072, .066);
+  s = s * .50 + vec3(.066, .073, .082);
   float lit = max(dot(n, normalize(vec2(-.5, -.86))), 0.), back = max(dot(n, normalize(vec2(.5, .86))), 0.);
   float line = smoothstep(-2.2 * dpr, -.4 * dpr, d);
   s += rim * rim * (lit * .20 + back * .09) + line * (.12 + lit * .60 + back * .26);

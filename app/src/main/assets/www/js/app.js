@@ -60,26 +60,33 @@ function paint() {
   eng.draw(orig ? { adj: ZERO, layers: [] } : doc, region, Math.round(f.w * q), Math.round(f.h * q), f.k * q * Math.max(photo.width, photo.height) > 2600, glass, q);
   marks();
 }
+// The turn handle sits below the source, or above it when the source is low in the photo.
+const ARM = .2, reach = y => ARM * Math.min(photo.width, photo.height) * y.scale ** .6, low = y => FX[y.fx].at[1] > .7 ? -1 : 1;
+function hands(y) {
+  if (y.type === 'light') return [[y.lx, y.ly], [y.ax, y.ay]];
+  const d = reach(y) * low(y); return [[y.x, y.y], [y.x - Math.sin(y.angle) * d / photo.width, y.y + Math.cos(y.angle) * d / photo.height]];
+}
 function marks() {
-  const y = layer(), on = tab === 'light' && y?.type === 'light' && !orig && tool.light !== 'erase';
-  for (const [i, a, b] of [['src', 'lx', 'ly'], ['aim', 'ax', 'ay']]) {
-    $(i).hidden = !on || (i === 'aim' && y.mode === 2); if (!on) continue;
-    const [px, py] = toPx(y[a], y[b]); const f = frame(), T = f.cy * f.h - f.ah / 2 * photo.height * f.k, B = f.cy * f.h + f.ah / 2 * photo.height * f.k; // never hidden behind the glass
-    $(i).style.left = Math.min(f.w - 16, Math.max(16, px)) + 'px'; $(i).style.top = Math.min(B - 14, Math.max(T + 14, py)) + 'px';
-  }
+  const y = layer(), on = y?.on && !orig && !masking() && ((tab === 'light' && y.type === 'light') || (tab === 'effects' && y.type === 'fx')), h = on && hands(y);
+  ['src', 'aim'].forEach((i, k) => {
+    const n = $(i); n.hidden = !on || (k && y.mode === 2); if (!on) return; if (k) n.classList.toggle('turn', y.type === 'fx');
+    const [px, py] = toPx(...h[k]), f = frame(), T = f.cy * f.h - f.ah / 2 * photo.height * f.k, B = f.cy * f.h + f.ah / 2 * photo.height * f.k; // never hidden behind the glass
+    n.style.left = Math.min(f.w - 16, Math.max(16, px)) + 'px'; n.style.top = Math.min(B - 14, Math.max(T + 14, py)) + 'px';
+  });
   $('crop').hidden = tab !== 'crop';
   if (tab === 'crop' && crop) { const [x, t] = toPx(crop.x, crop.y), [r, b] = toPx(crop.x + crop.w, crop.y + crop.h); Object.assign($('crop').style, { left: x + 'px', top: t + 'px', width: r - x + 'px', height: b - t + 'px' }); }
 }
 
 // ---------- panels ----------
-const btn = (a, v, icon, label, on, x = '') => `<button class="t ${x}" data-a="${a}" data-v="${esc(v)}" aria-label="${esc(label)}" aria-pressed="${!!on}">${ic(icon)}<span>${esc(label)}</span></button>`;
+// Tools with a well-known picture show an icon. Everything else shows its name.
+const CLEAR = new Set(['back', 'plus', 'bin', 'done', 'reset', 'erase', 'angle', 'fh', 'fv', 'turn', 'eye', 'hid', 'up', 'edit', 'sun_rays', 'rain', 'snow', 'lightning', 'water_drops', 'stars', 'falling', 'embers', 'effects', 'light']);
+const btn = (a, v, icon, label, on, x = '') => `<button class="t ${x} ${CLEAR.has(icon) ? '' : 'named'}" data-a="${a}" data-v="${esc(v)}" aria-label="${esc(label)}" aria-pressed="${!!on}">${CLEAR.has(icon) ? ic(icon) : ''}<span>${esc(label)}</span></button>`;
 const slider = (a, v, label, min, max, val, zero, show) => `<label class="sl"><input type="range" aria-label="${label}" data-a="${a}" data-v="${v}" min="${min}" max="${max}" step="any" value="${val}" style="--p:${100 * (val - min) / (max - min)}%;--z:${100 * (zero - min) / (max - min)}%"><output>${show(val)}</output></label>`;
 const gap = '<i class="gap"></i>', row = (k, x) => `<div class="row" data-k="${k}">${x}</div>`;
 const eraser = () => row('er', btn('tool', '', 'done', 'Done') + gap + btn('brush', 'erase', 'erase', 'Erase', brush.erase) + btn('brush', 'back', 'restore', 'Bring back', !brush.erase) + btn('clear', '', 'reset', 'Reset mask')) + slider('bsize', '', 'Brush size', .02, .4, brush.size, .02, pct);
 const PIC = { 'Sun rays': 'rays', Spotlight: 'beam', 'Window beam': 'window', Moonlight: 'moon', 'Neon stage': 'neon', 'Soft glow': 'glow' };
 const presets = () => Object.keys(LIGHTS).map(k => btn('light', k, PIC[k], k)).join('');
-const box = r => { const w = r >= 1 ? 20 : 20 * r, h = r >= 1 ? 20 / r : 20; return `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="${12 - w / 2}" y="${12 - h / 2}" width="${w}" height="${h}" rx="2.5"/></svg>`; };
-const RATIOS = [[0, 'Free'], [1, '1:1'], [.8, '4:5'], [.75, '3:4'], [.5625, '9:16'], [1.5, '3:2'], [1.7778, '16:9']];
+const RATIOS = [['free', 'Free'], ['orig', 'Original'], ['1:1'], ['4:5'], ['3:4'], ['2:3'], ['9:16'], ['5:4'], ['4:3'], ['3:2'], ['16:9']];
 
 function panel() {
   const y = layer(); let h = '';
@@ -104,7 +111,7 @@ function panel() {
     }
   } else if (tab === 'looks') h = row('looks', Object.entries(LOOKS).map(([k, a]) => `<button class="th" data-a="look" data-v="${k}" aria-label="${k}" aria-pressed="${doc.look === k}"><img src="${lookThumb(k, a)}" alt=""></button>`).join(''));
   else if (tab === 'adjust') { const t = tool.adj || 'exposure', a = ADJ.find(a => a[0] === t); h = row('adj', ADJ.map(a => btn('tool', a[0], a[0] === 'shadows' ? 'shadow' : a[0], a[1], a[0] === t, doc.adj[a[0]] ? 'on' : '')).join('') + gap + btn('reset', '', 'reset', 'Reset all adjustments', 0, 'hot')) + slider('adj', t, a[1], a[2], 1, doc.adj[t], 0, pct); }
-  else if (tab === 'crop') h = row('ra', RATIOS.map(r => `<button class="t" data-a="ratio" data-v="${r[0]}" aria-label="${r[1]}" aria-pressed="${crop.r === r[0]}">${r[0] ? box(r[0]) : ic('free')}<span>${r[1]}</span></button>`).join('')) + row('cr', btn('turn', '', 'turn', 'Rotate 90 degrees') + btn('mirror', '', 'fh', 'Flip') + gap + btn('docrop', '', 'done', 'Apply crop', 0, 'hot'));
+  else if (tab === 'crop') h = row('ra', RATIOS.map(r => `<button class="t named" data-a="ratio" data-v="${r[0]}" aria-label="${r[1] || r[0]}" aria-pressed="${crop.k === r[0]}"><span>${r[1] || r[0]}</span></button>`).join('')) + row('cr', btn('turn', '', 'turn', 'Rotate 90 degrees') + btn('mirror', '', 'fh', 'Flip') + gap + btn('docrop', '', 'done', 'Apply crop', 0, 'hot'));
   else {
     const i = doc.layers.indexOf(y);
     h = row('lay', doc.layers.map(l => `<button class="th ${l.on ? '' : 'off'}" data-a="choose" data-v="${l.id}" aria-label="${esc(l.type === 'light' ? 'Light' : FX[l.fx].name)}" aria-pressed="${l.id === sel}" style="background-image:url(${thumb})">${l.type === 'light' ? `<div class="veil" style="position:absolute;inset:0;background:${l.col}55"></div>` : `<img src="th/${l.fx}.webp" alt="" style="mix-blend-mode:${FX[l.fx].blend}">`}${ic(l.type === 'light' ? ['rays', 'beam', 'glow'][l.mode] : FX[l.fx].cat)}</button>`).reverse().join('')) +
@@ -134,7 +141,12 @@ let tiny;
 function makeThumb() { const s = Math.min(photo.width, photo.height); tiny = document.createElement('canvas'); tiny.width = tiny.height = 160; tiny.getContext('2d').drawImage(photo, (photo.width - s) / 2, (photo.height - s) / 2, s, s, 0, 0, 160, 160); thumb = tiny.toDataURL('image/jpeg', .8); looks.clear(); }
 
 // ---------- actions ----------
-const newFx = id => ({ id: uid++, type: 'fx', fx: id, on: true, opacity: .85, x: 0, y: 0, scale: 1, angle: 0, fh: false, fv: false, hue: 0, sat: 1, bright: 1, blur: 0, blend: FX[id].blend, mask: null });
+// Where an effect lands: its source goes to the same spot in any photo shape, and always in view.
+function place(id) {
+  const f = FX[id], a = photo.width / photo.height, c = Math.max(1, a / .75), v = x => Math.min(.95, Math.max(.05, x));
+  return f.cat === 'light_leaks' ? { x: v(f.at[0]), y: v(f.at[1]) } : { x: v(.5 + (f.at[0] - .5) * .75 * c / a), y: v(.5 + (f.at[1] - .5) * c) };
+}
+const newFx = id => ({ id: uid++, type: 'fx', fx: id, on: true, opacity: .85, ...place(id), scale: 1, angle: 0, fh: false, fv: false, hue: 0, sat: 1, bright: 1, blur: 0, blend: FX[id].blend, mask: null });
 const newLight = k => ({ id: uid++, type: 'light', on: true, opacity: 1, mask: null, ...LIGHTS[k] });
 function add(l) { if (doc.layers.length >= 8) { undo.pop(); note('You can use up to 8 layers. Remove one to add more.'); return false; } doc.layers.push(l); sel = l.id; return true; }
 const ACT = {
@@ -142,12 +154,12 @@ const ACT = {
   pick: v => {
     const y = layer(); note(FX[v].name, 1400);
     if (y?.type === 'fx' && y.fx === v) { tool.fx = 'opacity'; return; }
-    push(); if (y?.type === 'fx') Object.assign(y, { fx: v, blend: FX[v].blend }); else if (add(newFx(v))) note(FX[v].name + ' added. Drag to move, pinch to zoom.');
+    push(); if (y?.type === 'fx') Object.assign(y, { fx: v, blend: FX[v].blend }, FX[y.fx].cat === FX[v].cat ? {} : { ...place(v), scale: 1, angle: 0 }) /* same kind: keep it where it was put */; else if (add(newFx(v))) note(FX[v].name + ' added. Drag it, or pull the ring to turn and resize.');
   },
   another: () => { sel = null; note('Tap an effect to add it on top'); },
   tool: v => { tool[tab === 'effects' ? 'fx' : tab === 'light' ? 'light' : 'adj'] = v; if (v === 'erase') note('Brush over the parts you want to clear'); },
   blend: v => { push(); layer().blend = v; }, fh: () => { push(); layer().fh = !layer().fh; }, fv: () => { push(); layer().fv = !layer().fv; },
-  light: v => { push(); const y = layer(); if (y?.type === 'light') Object.assign(y, LIGHTS[v]); else if (add(newLight(v))) note('Drag the orange dot to move the light'); },
+  light: v => { push(); const y = layer(); if (y?.type === 'light') Object.assign(y, LIGHTS[v]); else if (add(newLight(v))) note('Drag the bright dot to move the light'); },
   newlight: () => { sel = null; },
   mode: v => { push(); layer().mode = +v; }, col: v => { push(); layer().col = v; },
   look: v => { push(); doc.adj = { ...ZERO, ...LOOKS[v] }; doc.look = v; note(v, 1400); }, reset: () => { push(); doc.adj = { ...ZERO }; doc.look = 'Original'; },
@@ -157,10 +169,10 @@ const ACT = {
   raise: v => { push(); const i = doc.layers.findIndex(y => y.id === +v); [doc.layers[i], doc.layers[i + 1]] = [doc.layers[i + 1], doc.layers[i]]; },
   delete: v => { push(); doc.layers = doc.layers.filter(y => y.id !== +v); if (sel === +v) { sel = null; tool.fx = tool.light = ''; } },
   brush: v => { brush.erase = v === 'erase'; }, clear: () => { push(); layer().mask = null; },
-  ratio: v => setRatio(+v), turn: () => bake(true, false), mirror: () => bake(false, true),
+  ratio: v => setRatio(v), turn: () => bake(true, false), mirror: () => bake(false, true),
   docrop: () => { if (crop.w > .999 && crop.h > .999) return note('Drag the corners first'); bake(false, false, crop); },
 };
-function setRatio(r) { const a = photo.width / photo.height; let w = 1, h = 1; if (r) { if (r > a) h = a / r; else w = r / a; } crop = { x: (1 - w) / 2, y: (1 - h) / 2, w, h, r }; }
+function setRatio(k = 'free') { const a = photo.width / photo.height, n = k.split(':'), r = k === 'free' ? 0 : k === 'orig' ? a : n[0] / n[1]; let w = 1, h = 1; if (r) { if (r > a) h = a / r; else w = r / a; } crop = { x: (1 - w) / 2, y: (1 - h) / 2, w, h, r, k }; }
 
 // Crop, rotate and flip make a new source photo. Masks and lights follow it.
 function bake(turn, mirror, c = { x: 0, y: 0, w: 1, h: 1 }) {
@@ -172,9 +184,9 @@ function bake(turn, mirror, c = { x: 0, y: 0, w: 1, h: 1 }) {
   for (const y of doc.layers) {
     if (y.mask) y.mask = { c: map(y.mask.c, y.mask.c.width, y.mask.c.height), v: 0 };
     if (y.type === 'light') { [y.lx, y.ly] = pt(y.lx, y.ly); [y.ax, y.ay] = pt(y.ax, y.ay); }
-    else { y.scale *= grow; y.x = (.5 + y.x - c.x) / c.w - .5; y.y = (.5 + y.y - c.y) / c.h - .5; if (mirror) { y.fh = !y.fh; y.x = -y.x; y.angle = -y.angle; } if (turn) { [y.x, y.y] = [-y.y, y.x]; y.angle += Math.PI / 2; if (y.angle > Math.PI) y.angle -= 2 * Math.PI; } }
+else { y.scale *= grow; [y.x, y.y] = pt(y.x, y.y); if (mirror) { y.fh = !y.fh; y.angle = -y.angle; } if (turn) { y.angle += Math.PI / 2; if (y.angle > Math.PI) y.angle -= 2 * Math.PI; } }
   }
-  eng.setPhoto(photo); makeThumb(); fit(); setRatio(0);
+  eng.setPhoto(photo); makeThumb(); fit(); setRatio();
 }
 
 $('panel').addEventListener('click', e => { const b = e.target.closest('button[data-a]'); if (!b) return; ACT[b.dataset.a](b.dataset.v); panel(); draw(); });
@@ -194,7 +206,7 @@ $('tabs').addEventListener('click', e => { const t = e.target.closest('button')?
 function go(t) {
   tab = t; tool.fx = tool.light = '';
   const want = { effects: 'fx', light: 'light' }[t]; if (want && layer()?.type !== want) sel = doc.layers.filter(y => y.type === want).pop()?.id ?? null;
-  if (t === 'crop') { fit(); setRatio(0); } panel(); draw();
+  if (t === 'crop') { fit(); setRatio(); } panel(); draw();
 }
 
 // ---------- touch: one finger moves the effect or paints, two fingers zoom ----------
@@ -229,7 +241,7 @@ el.addEventListener('pointermove', e => {
   if (now.length > 1) return; const uv = toUv(e.clientX, e.clientY);
   if (g.kind === 'mask') { ring(e.clientX, e.clientY); stroke(g.last, uv); g.last = uv; draw(); return; }
   if (!g.moved && Math.hypot(e.clientX - g.start[0], e.clientY - g.start[1]) < 6) return;
-  if (g.kind === 'move') { if (!g.moved) { push(); g.pushed = true; g.last = uv; } y.x += uv[0] - g.last[0]; y.y += uv[1] - g.last[1]; g.last = uv; }
+  if (g.kind === 'move') { if (!g.moved) { push(); g.pushed = true; g.last = uv; } moveSource(y, y.x + uv[0] - g.last[0], y.y + uv[1] - g.last[1]); g.last = uv; }
   else { view.x += g.last[0] - uv[0]; view.y += g.last[1] - uv[1]; hold(); g.last = toUv(e.clientX, e.clientY); }
   g.moved = true; draw();
 });
@@ -238,13 +250,25 @@ const lift = e => { if (!pts.delete(e.pointerId)) return; $('ring').hidden = tru
 el.addEventListener('pointerup', lift); el.addEventListener('pointercancel', lift);
 el.addEventListener('wheel', e => { e.preventDefault(); const a = toUv(e.clientX, e.clientY); view.z = Math.min(12, Math.max(1, view.z * Math.exp(-e.deltaY * .002))); const b = toUv(e.clientX, e.clientY); view.x += a[0] - b[0]; view.y += a[1] - b[1]; draw(); }, { passive: false });
 
-for (const [i, a, b] of [['src', 'lx', 'ly'], ['aim', 'ax', 'ay']]) {
-  let off = null; const n = $(i), lim = v => Math.min(1.25, Math.max(-.25, v));
-  n.addEventListener('pointerdown', e => { n.setPointerCapture(e.pointerId); push(); const r = n.getBoundingClientRect(); off = [e.clientX - r.left - 26, e.clientY - r.top - 26]; });
-  n.addEventListener('pointermove', e => { if (!off) return; const [u, v] = toUv(e.clientX - off[0], e.clientY - off[1]), y = layer(); y[a] = lim(u); y[b] = lim(v); draw(); });
-  for (const t of ['pointerup', 'pointercancel']) n.addEventListener(t, () => { off = null; $('undo').disabled = !undo.length; });
-  n.addEventListener('keydown', e => { const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (d) { e.preventDefault(); push(); const y = layer(); y[a] = lim(y[a] + d[0] * .02); y[b] = lim(y[b] + d[1] * .02); draw(); } });
+// Moving the source carries the whole light or effect with it, so its direction and size never change.
+const lim = v => Math.min(1.2, Math.max(-.2, v));
+function moveSource(y, u, v) {
+  if (y.type === 'light') { const a = lim(u), b = lim(v); y.ax += a - y.lx; y.ay += b - y.ly; y.lx = a; y.ly = b; } else { y.x = lim(u); y.y = lim(v); }
 }
+// The second handle only turns and resizes. The source stays exactly where it is.
+function moveAim(y, u, v) {
+  if (y.type === 'light') { y.ax = u; y.ay = v; return; }
+  const dx = (u - y.x) * photo.width * low(y), dy = (v - y.y) * photo.height * low(y), d = Math.hypot(dx, dy); if (d < 4) return;
+  let a = Math.atan2(-dx, dy); const q = Math.PI / 2, n = Math.round(a / q) * q; if (Math.abs(a - n) < .05) a = n; // settles on straight angles
+  y.angle = a; y.scale = Math.min(4, Math.max(.3, (d / (ARM * Math.min(photo.width, photo.height))) ** (1 / .6)));
+}
+[['src', moveSource], ['aim', moveAim]].forEach(([i, move], k) => {
+  let from = null; const n = $(i);
+  n.addEventListener('pointerdown', e => { n.setPointerCapture(e.pointerId); push(); from = { p: toUv(e.clientX, e.clientY), h: hands(layer())[k] }; });
+  n.addEventListener('pointermove', e => { if (!from) return; const [u, v] = toUv(e.clientX, e.clientY); move(layer(), from.h[0] + u - from.p[0], from.h[1] + v - from.p[1]); draw(); });
+  for (const t of ['pointerup', 'pointercancel']) n.addEventListener(t, () => { if (from) { from = null; panel(); } });
+  n.addEventListener('keydown', e => { const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (d) { e.preventDefault(); push(); const y = layer(), h = hands(y)[k]; move(y, h[0] + d[0] * .02, h[1] + d[1] * .02); draw(); } });
+});
 {
   let c0 = null, h, p0; const n = $('crop');
   n.addEventListener('pointerdown', e => { n.setPointerCapture(e.pointerId); h = e.target.dataset.h || 'move'; c0 = { ...crop }; p0 = toUv(e.clientX, e.clientY); });
@@ -255,15 +279,31 @@ for (const [i, a, b] of [['src', 'lx', 'ly'], ['aim', 'ax', 'ay']]) {
       const W = h[1] === 'w', N = h[0] === 'n', maxW = W ? c0.x + c0.w : 1 - c0.x, maxH = N ? c0.y + c0.h : 1 - c0.y, a = photo.width / photo.height;
       let w = cl(c0.w + (W ? -dx : dx), .08, maxW), t = cl(c0.h + (N ? -dy : dy), .08, maxH);
       if (crop.r) { t = w * a / crop.r; if (t > maxH) { t = maxH; w = t * crop.r / a; } }
-      crop = { r: crop.r, w, h: t, x: W ? c0.x + c0.w - w : c0.x, y: N ? c0.y + c0.h - t : c0.y };
+      crop = { r: crop.r, k: crop.k, w, h: t, x: W ? c0.x + c0.w - w : c0.x, y: N ? c0.y + c0.h - t : c0.y };
     }
     marks();
   });
   for (const t of ['pointerup', 'pointercancel']) n.addEventListener(t, () => c0 = null);
 }
 
+// ---------- hold a button to see its name ----------
+{
+  let t = 0, from = null, shown = false; const tip = $('tip'), hide = () => { clearTimeout(t); from = null; tip.hidden = true; };
+  document.addEventListener('pointerdown', e => {
+    shown = false; const b = e.target.closest('#panel button, #tabs button, header button'); if (!b || b.id === 'cmp') return; from = [e.clientX, e.clientY];
+    t = setTimeout(() => {
+      if (!b.isConnected) return; shown = true; tip.textContent = b.getAttribute('aria-label'); tip.hidden = false; const r = b.getBoundingClientRect(), w = tip.offsetWidth, top = r.top > 120;
+      tip.style.left = Math.min(innerWidth - w - 10, Math.max(10, r.left + r.width / 2 - w / 2)) + 'px'; tip.style.top = (top ? r.top - tip.offsetHeight - 10 : r.bottom + 10) + 'px';
+    }, 420);
+  }, true);
+  document.addEventListener('pointermove', e => { if (from && Math.hypot(e.clientX - from[0], e.clientY - from[1]) > 10) hide(); }, true);
+  for (const k of ['pointerup', 'pointercancel']) document.addEventListener(k, hide, true);
+  document.addEventListener('click', e => { if (shown) { shown = false; e.preventDefault(); e.stopPropagation(); } }, true); // looking is not choosing
+  document.addEventListener('contextmenu', e => e.preventDefault());
+}
+
 // ---------- top bar ----------
-for (const i of ['close', 'undo', 'redo', 'cmp', 'save', 'sample']) $(i).innerHTML = ic(i); $('about').innerHTML = ic('info'); $('open').innerHTML = ic('photo') + 'Choose a photo';
+for (const i of ['close', 'undo', 'redo', 'cmp', 'save', 'sample']) $(i).innerHTML = ic(i); $('about').innerHTML = ic('info'); $('aim').innerHTML = ic('angle'); $('open').innerHTML = ic('photo') + 'Choose a photo';
 const acts = (...b) => `<div class="acts">${b.map(([v, icon, label, go]) => `<button class="${go ? 'go' : ''}" data-v="${v}" aria-label="${label}">${ic(icon)}${go || ''}</button>`).join('')}</div>`;
 const OK = acts(['ok', 'done', 'Close']);
 $('undo').onclick = () => step(undo, redo); $('redo').onclick = () => step(redo, undo);

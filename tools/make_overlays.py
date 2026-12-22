@@ -20,6 +20,31 @@ FW, FH = W * S, H * S                  # fine detail is drawn straight onto this
 yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
 cv2.setNumThreads(1)
 
+# Light effects are drawn on a frame larger than the photo and fade to nothing before its border.
+# They can then be moved, turned or shrunk without a visible edge. The app reads these numbers.
+EXTEND = dict(light_volume=1.7, sun_rays=2.3, lens_flares=1.7, lightning=1.7, aurora=1.7, glass_prism=1.7)
+E = 1.0
+
+# The point an effect turns and grows around, as a fraction of the photo: the lamp, the sun, the ground.
+# Effects that place their source by chance report it themselves. Anything else uses the middle.
+ANCHOR = {"fog/ground_mist": (.5, .92), "fog/blue_hour": (.5, .92), "fog/valley": (.5, .58), "fog/low_cloud": (.5, .08), "fog/side_drift": (.08, .5),
+          "smoke/rising": (.5, .95), "smoke/ground": (.5, .92), "smoke/violet": (.5, .92), "embers": (.5, .95), "aurora": (.5, .5),
+          "shadows/window": (.4355, .527), "shadows/soft_window": (.4355, .527)}
+
+
+def set_frame(e):
+    global E, xx, yy
+    E = e
+    gy, gx = np.mgrid[0:H, 0:W].astype(np.float32)
+    xx, yy = (gx - W / 2) * e + W / 2, (gy - H / 2) * e + H / 2
+
+
+def border_fade():
+    gy, gx = np.mgrid[0:H, 0:W].astype(np.float32)
+    q = ((np.abs(gx / W * 2 - 1)) ** 2.8 + (np.abs(gy / H * 2 - 1)) ** 2.8) ** (1 / 2.8)
+    t = np.clip((q - .56) / .42, 0, 1)
+    return (1 - t * t * (3 - 2 * t)).astype(np.float32)
+
 
 # ---------- drawing kernels ----------
 @njit(fastmath=True, cache=True)
@@ -145,7 +170,8 @@ def up(a):
 def caps(buf, x0, y0, x1, y1, r, soft, col, rim=0, fade=0, sides=0, rot=0):
     n = len(x0)
     f = lambda v: np.broadcast_to(np.asarray(v, np.float64), n)
-    P = np.stack([f(x0) * S, f(y0) * S, f(x1) * S, f(y1) * S, f(r) * S, np.maximum(f(soft) * S, .7),
+    X, Y = (lambda v: ((f(v) - W / 2) / E + W / 2) * S), (lambda v: ((f(v) - H / 2) / E + H / 2) * S)
+    P = np.stack([X(x0), Y(y0), X(x1), Y(y1), f(r) * S / E, np.maximum(f(soft) * S / E, .7),
                   f(rim), f(fade), f(sides), f(rot)], 1)
     _caps(buf, np.concatenate([P, np.broadcast_to(col, (n, 3))], 1).astype(np.float64))
 
@@ -156,7 +182,7 @@ def discs(buf, x, y, r, soft, col, **k):
 
 def path(buf, x, y, sigma, col):
     """Smooth line of constant brightness through the given points."""
-    x, y, s = np.asarray(x) * S, np.asarray(y) * S, max(.6, sigma * S)
+    x, y, s = ((np.asarray(x) - W / 2) / E + W / 2) * S, ((np.asarray(y) - H / 2) / E + H / 2) * S, max(.6, sigma * S / E)
     L = np.concatenate([[0], np.cumsum(np.hypot(np.diff(x), np.diff(y)))])
     n = int(L[-1] / (s * .5)) + 2
     q = np.linspace(0, L[-1], n)
@@ -165,6 +191,7 @@ def path(buf, x, y, sigma, col):
 
 
 def blur(a, s):
+    s = s / E
     k = max(1, int(s / 6))
     if k == 1:
         return cv2.GaussianBlur(a, (0, 0), s)
@@ -217,25 +244,29 @@ def finish(cat, i, name, soft=None, sharp=None, gain=1.0, tone=True, blend="scre
     if soft is not None:
         full = up(np.ascontiguousarray(soft, np.float32))
         sharp = full if sharp is None else cv2.add(sharp, full, dst=sharp)
+    if E > 1:
+        sharp *= up(border_fade())[..., None].clip(0, 1)
     return write(cat, i, name, _to8(sharp, gain, tone, i + 1), blend)
 
 
 # ---------- effects ----------
 def light_leaks(r, i, name, cols):
+    """A round, uneven glow that dies away in every direction."""
     img, cols = np.zeros((H, W, 3), np.float32), pal(cols)
-    side = i % 4
-    d = [xx / W, 1 - xx / W, yy / H, 1 - yy / H][side]
-    along = (yy / H) if side < 2 else (xx / W)
+    x, y = (xx - W / 2) / (W / 2), (yy - H / 2) / (W / 2)
+    wob = noise(r, 2, 3) - .5
     for j, c in enumerate(cols):
-        edge = r.uniform(.14, .34) * (1 - .2 * j)
-        band = np.exp(-np.clip(d + (noise(r, 2, 2) - .5) * .28, 0, None) ** 2 / (2 * edge ** 2))
-        img += (band * np.exp(-((along - r.uniform(.2, .8)) / r.uniform(.25, .5)) ** 2))[..., None] * c * r.uniform(.7, 1)
-    st = np.exp(-((along - r.uniform(.3, .7) + d * r.uniform(-.3, .3)) / .035) ** 2) * np.exp(-d * 2.4)
-    return dict(soft=img + blur(st.astype(np.float32), 40)[..., None] * cols[1] * .5, gain=1.25)
+        for _ in range(2):
+            a, d = r.uniform(0, 6.28), r.uniform(.02, .17)
+            q = np.hypot((x - d * np.cos(a)) * r.uniform(.8, 1.2), (y - d * np.sin(a)) * r.uniform(.8, 1.2))
+            img += np.exp(-((q + wob * .08) / r.uniform(.24, .48)) ** 2)[..., None] * c * r.uniform(.4, .75)
+    core = np.exp(-(np.hypot(x, y) / .17) ** 2) * .55
+    img += core[..., None] * (cols[1] * .5 + .5)
+    return dict(soft=img * (1 - smooth(np.hypot(x, y) + wob * .05, .12, .95))[..., None], gain=1.2)
 
 
 def sun_rays(r, i, name, cx, cy, c):
-    dx, dy = xx - cx * W, yy - cy * H
+    dx, dy = xx - W / 2, yy - H / 2         # the sun is drawn in the middle, so it shines every way
     dist = np.hypot(dx, dy) / H
     t, prof = np.linspace(-np.pi, np.pi, 8192), np.zeros(8192)
     for _ in range(150):
@@ -244,7 +275,7 @@ def sun_rays(r, i, name, cx, cy, c):
     prof /= np.percentile(prof, 97)
     rays = np.interp(np.arctan2(dy, dx).ravel(), t, prof).reshape(H, W).astype(np.float32)
     rays = np.clip(rays, 0, 1.2) * np.exp(-dist * 1.7) * smooth(dist, 0, .25) * (.65 + .35 * noise(r, 3, 4))
-    return dict(soft=(blur(rays, 5) * .85 + np.exp(-dist * 4.2) * 1.1)[..., None] * rgb(c), gain=1.2)
+    return dict(soft=(blur(rays, 5) * .85 + np.exp(-dist * 4.2) * 1.1 + np.exp(-(dist / .035) ** 2) * 1.6)[..., None] * rgb(c), gain=1.2, anchor=(cx, cy))
 
 
 def rain(r, i, name, n, deg, length, soft=1):
@@ -301,6 +332,7 @@ def bokeh(r, i, name, cols, sides=0, scale=1.0):
 
 
 def lens_flares(r, i, name, cx, cy, c, kind="star"):
+    anchor = (cx, cy)
     cx, cy, c = cx * W, cy * H, rgb(c)
     dx, dy = xx - cx, yy - cy
     d = np.hypot(dx, dy)
@@ -323,7 +355,7 @@ def lens_flares(r, i, name, cx, cy, c, kind="star"):
         for ch in range(3):
             col = np.zeros(3); col[ch] = b * (c[ch] * .6 + .4) * r.uniform(.6, 1.3)
             discs(buf, [cx + (W / 2 - cx) * t], [cy + (H / 2 - cy) * t], q * (1 + .035 * (ch - 1)), 5, col, rim=.6, sides=sd)
-    return dict(soft=img.astype(np.float32), sharp=buf, gain=1.2)
+    return dict(soft=img.astype(np.float32), sharp=buf, gain=1.2, anchor=anchor)
 
 
 def film_dust(r, i, name, dust, fibres=0, scratches=0, stain=0, tint="ffffff"):
@@ -419,7 +451,7 @@ def embers(r, i, name, n, cols, streak=0, glow=1.0):
 
 
 def stars(r, i, name, n, band=0.0, trails=0.0, tint="8fa8ff c79bff"):
-    buf, tint = canvas(), pal(tint)
+    buf, tint, anchor = canvas(), pal(tint), None
     a = r.uniform(.5, 1.0)
     d = ((xx - W / 2) * np.cos(a) + (yy - H / 2) * np.sin(a)) / W
     nz = noise(r, 3, 7, 1, .58)
@@ -434,6 +466,7 @@ def stars(r, i, name, n, band=0.0, trails=0.0, tint="8fa8ff c79bff"):
     c = np.array([rgb(q) for q in ("ffffff", "cfdcff", "ffe6c8", "ffd0b0")])[r.integers(4, size=k)]
     if trails:
         cx, cy = W * r.uniform(.3, .7), H * r.uniform(.25, .75)
+        anchor = (cx / W, cy / H)
         for j in range(k):
             R, a0 = np.hypot(x[j] - cx, y[j] - cy), np.arctan2(y[j] - cy, x[j] - cx)
             t = a0 + np.linspace(0, trails, max(8, int(R * trails / 12)))
@@ -443,7 +476,7 @@ def stars(r, i, name, n, band=0.0, trails=0.0, tint="8fa8ff c79bff"):
         big = mag > .55
         discs(buf, x[big], y[big], 2, 13 * mag[big], c[big] * .3)
     m = noise(r, 2, 3)[..., None]
-    return dict(sharp=buf, soft=(way * band)[..., None] * (tint[0] * m + tint[1] * (1 - m)) if band else None, gain=1.5)
+    return dict(sharp=buf, soft=(way * band)[..., None] * (tint[0] * m + tint[1] * (1 - m)) if band else None, gain=1.5, anchor=anchor)
 
 
 def aurora(r, i, name, low, high, curtains=3):
@@ -461,7 +494,7 @@ def aurora(r, i, name, low, high, curtains=3):
 
 
 def lightning(r, i, name, bolts, c, branch=.05, rough=.20):
-    buf, c = canvas(), rgb(c)
+    buf, c, tops = canvas(), rgb(c), []
     def bolt(p, q, sig, br, depth):
         pts = np.array([p, q], float)
         for lv in range(9):
@@ -471,6 +504,8 @@ def lightning(r, i, name, bolts, c, branch=.05, rough=.20):
             out = np.empty((len(pts) + len(mid), 2)); out[::2], out[1::2] = pts, mid
             pts = out
         path(buf, pts[:, 0], pts[:, 1], sig, (c * .35 + .65) * br)
+        if depth == 2:
+            tops.append(pts[np.argmin(np.abs(pts[:, 1] - .05 * H)), 0] / W)
         if depth:
             for j in range(20, len(pts) - 20, 8):
                 if r.random() < branch:
@@ -480,10 +515,10 @@ def lightning(r, i, name, bolts, c, branch=.05, rough=.20):
                     bolt(pts[j], pts[j] + l * np.array([np.cos(an), np.sin(an)]), sig * .5, br * .5, depth - 1)
     for _ in range(bolts):
         x = r.uniform(.2, .8) * W
-        bolt((x, -30), (x + r.uniform(-.3, .3) * W, H * r.uniform(.6, .95)), r.uniform(1.8, 2.8), 2.4, 2)
+        bolt((x, -.32 * H), (x + r.uniform(-.3, .3) * W, H * r.uniform(.6, .95)), r.uniform(1.8, 2.8), 2.4, 2)
     b = cv2.resize(buf, (W, H), interpolation=cv2.INTER_AREA)
     g = blur(b, 12) * .9 + blur(b, 45) * 1.6 + blur(b, 220) * 4.5 * (.4 + noise(r, 2, 5))[..., None]
-    return dict(sharp=buf, soft=g * (c * 1.1), gain=1.2)
+    return dict(sharp=buf, soft=g * (c * 1.1), gain=1.2, anchor=(tops[0], .05))
 
 
 def underwater(r, i, name, c, cells, k, rays=0.3):
@@ -517,18 +552,19 @@ def light_volume(r, i, name, beams, cols, dust=500, haze=.6):
         w = w0 * W + np.clip(al, 0, None) * np.tan(np.radians(half))
         body = 1 - smooth(np.abs(pe) / w, .55, 1.12)
         core = np.exp(-(pe / (w * .38)) ** 2)
-        fall = np.exp(-np.clip(al, 0, None) / (reach * H)) * (.35 + .65 * (w0 * W + 60) / (w + 60)) * smooth(al, -25, 40)
+        fall = np.exp(-np.clip(al, 0, None) / (reach * H)) * (.35 + .65 * (w0 * W + 60) / (w + 60)) * smooth(al, -25, 40 + w0 * W * 1.6 * (w0 > .05))
         v = (body * .7 + core * .5) * fall * air * 1.3
         v = v + np.exp(-np.hypot(dx, dy) / (w0 * W * .8 + 45)) * .9
         img += v[..., None].astype(np.float32) * cols[k % len(cols)]
     buf = canvas()
     if dust:
         k = dust * 5
-        x, y = r.uniform(0, W, k), r.uniform(0, H, k)
-        c = img[y.astype(int), x.astype(int)]
+        gx, gy = r.uniform(0, W, k), r.uniform(0, H, k)
+        c = img[gy.astype(int), gx.astype(int)]
+        x, y = (gx - W / 2) * E + W / 2, (gy - H / 2) * E + H / 2
         z = r.random(k) ** 6
         discs(buf, x, y, .8 + 7 * z, .8 + 9 * z, c * (r.uniform(.2, 1.3, k) * (1 - .6 * z))[:, None])
-    return dict(soft=img, sharp=buf, gain=1.25)
+    return dict(soft=img, sharp=buf, gain=1.25, anchor=tuple(np.mean([b[:2] for b in beams], 0)))
 
 
 def leaf(l, w, a, x, y, bend=0.0):
@@ -542,7 +578,7 @@ def leaf(l, w, a, x, y, bend=0.0):
 def shadows(r, i, name, kind, soft, strength=.62, warm="fff1dc"):
     m = np.zeros((H, W), np.uint8)          # 255 = in shade
     fill = lambda p: cv2.fillPoly(m, [np.round(p * 16).astype(np.int32)], 255, cv2.LINE_AA, 4)
-    u, v = xx / W + (yy / H) * .35, yy / H - (xx / W) * .22
+    u, v = xx / W + (yy / H) * .35, yy / H - (xx / W) * .2
     if kind == "blinds":
         m = ((smooth(np.abs((v * 15) % 1 - .5), .20, .24)) * 255).astype(np.uint8)
     elif kind == "window":
@@ -552,8 +588,8 @@ def shadows(r, i, name, kind, soft, strength=.62, warm="fff1dc"):
                 lit |= (u > .28 + a * .36) & (u < .60 + a * .36) & (v > .08 + b * .25) & (v < .30 + b * .25)
         m = (~lit).astype(np.uint8) * 255
     elif kind == "slits":
-        q = xx / W + yy / H * .8
-        m = 255 - sum((np.abs(q - p) < w) for p, w in zip((.35, .62, .98, 1.3), (.05, .02, .09, .03))).astype(np.uint8) * 255
+        q = (xx / W + yy / H) % 1             # repeats exactly in both directions
+        m = 255 - sum((np.abs(q - p) < w) for p, w in zip((.24, .5, .80), (.07, .02, .045))).astype(np.uint8) * 255
     elif kind == "palm":
         for x0, y0, a in [(-.15, .02, .15), (-.1, .30, .55), (1.12, .10, 2.35), (-.12, .72, -.25), (1.1, .95, 3.6)]:
             x0, y0, a = x0 * W, y0 * H, a + r.normal(0, .08)
@@ -576,7 +612,8 @@ def shadows(r, i, name, kind, soft, strength=.62, warm="fff1dc"):
                 x, y, a = nx, ny, a + r.normal(0, .14)
     s = m.astype(np.float32) / 255
     s = blur(s, soft) * .75 + blur(s, soft * 3) * .25
-    s *= .85 + .15 * noise(r, 2, 3)
+    if kind not in ("blinds", "slits"):       # these two repeat exactly, so they stay even
+        s *= .85 + .15 * noise(r, 2, 3)
     dark = rgb("2a2f45") * .35 + .65 - strength * .55
     return dict(soft=rgb(warm) * (1 - s[..., None]) + dark * s[..., None], tone=False, blend="multiply")
 
@@ -689,8 +726,11 @@ def job(t):
     fn, i, name, args = t
     cat = fn.__name__
     r = np.random.default_rng([SEED, zlib.crc32(cat.encode()), i])
+    set_frame(EXTEND.get(cat, 1.0))
     k = fn(r, i, name, *args)
+    anchor = k.pop("anchor", None) or ANCHOR.get(f"{cat}/{name}") or ANCHOR.get(cat) or (.5, .5)
     out = write(cat, i, name, k["png"], "normal", "png") if "png" in k else finish(cat, i, name, **k)
+    out["anchor"] = [round(float(v), 4) for v in anchor]
     print(out["file"], flush=True)
     return out
 
