@@ -1,0 +1,59 @@
+name: Build Beamly
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v5
+
+      - name: Build the test app
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk Beamly-test.apk
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Beamly-test-app
+          path: Beamly-test.apk
+
+      - name: Check for a signing key
+        id: key
+        env:
+          KEY: ${{ secrets.BEAMLY_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEY" ]; then
+            echo "$KEY" | base64 -d > "$RUNNER_TEMP/upload.jks"
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::No signing key yet, so the Play Store file was skipped. See docs/PLAY_STORE.md."
+          fi
+      - name: Build the Play Store file
+        if: steps.key.outputs.found == 'true'
+        env:
+          BEAMLY_KEYSTORE: ${{ runner.temp }}/upload.jks
+          BEAMLY_KEYSTORE_PASSWORD: ${{ secrets.BEAMLY_KEYSTORE_PASSWORD }}
+          BEAMLY_KEY_ALIAS: ${{ secrets.BEAMLY_KEY_ALIAS }}
+          BEAMLY_KEY_PASSWORD: ${{ secrets.BEAMLY_KEY_PASSWORD }}
+          BEAMLY_VERSION_CODE: ${{ github.run_number }}
+        run: |
+          ./gradlew --no-daemon bundleRelease
+          cp app/build/outputs/bundle/release/app-release.aab Beamly-play-store.aab
+          rm -f "$RUNNER_TEMP/upload.jks"
+      - uses: actions/upload-artifact@v6
+        if: steps.key.outputs.found == 'true'
+        with:
+          name: Beamly-play-store
+          path: Beamly-play-store.aab

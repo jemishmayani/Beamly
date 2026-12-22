@@ -1,0 +1,336 @@
+package io.github.jemishmayani.beamly;
+
+import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.ContentResolver;
+import android.content.ContentValues;
+import android.content.Intent;
+import android.content.pm.ApplicationInfo;
+import android.graphics.Color;
+import android.graphics.Insets;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Environment;
+import android.provider.MediaStore;
+import android.util.Base64;
+import android.view.View;
+import android.view.WindowInsets;
+import android.webkit.JavascriptInterface;
+import android.webkit.RenderProcessGoneDetail;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.HashMap;
+import java.util.Map;
+
+/**
+ * A thin native shell around the editor in assets/www.
+ * It serves the bundled files, opens the photo picker, saves to the gallery and shares.
+ * The app asks for no permissions at all, not even internet access.
+ */
+public class MainActivity extends Activity {
+    // A name Google reserves for files inside an app. Nothing is ever fetched from the network.
+    private static final String HOST = "appassets.androidplatform.net";
+    private static final String START = "https://" + HOST + "/index.html";
+    private static final int PICK = 1;
+    private static final Map<String, String> TYPES = new HashMap<>();
+
+    static {
+        TYPES.put("html", "text/html");
+        TYPES.put("css", "text/css");
+        TYPES.put("js", "text/javascript");
+        TYPES.put("webp", "image/webp");
+        TYPES.put("woff2", "font/woff2");
+        TYPES.put("txt", "text/plain");
+    }
+
+    private WebView web;
+    private ValueCallback<Uri[]> picking;
+    private volatile Uri incoming;
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(Color.rgb(23, 16, 12));
+        web = new WebView(this);
+        web.setBackgroundColor(Color.rgb(23, 16, 12));
+        web.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        root.addView(web, new FrameLayout.LayoutParams(-1, -1));
+        setContentView(root);
+        keepClearOfSystemBars(root);
+
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(true); // lets the page read the photo the person picked
+        s.setTextZoom(100);
+        boolean debug = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+        WebView.setWebContentsDebuggingEnabled(debug);
+
+        web.addJavascriptInterface(new Bridge(), "BeamlyAndroid");
+        web.setWebViewClient(new Client());
+        web.setWebChromeClient(new Chooser());
+        handleBack();
+        if (state == null) takePhotoFrom(getIntent());
+        web.loadUrl(START);
+    }
+
+    /** Android 15 and later draw apps edge to edge, so the page is padded away from the bars. */
+    private void keepClearOfSystemBars(View root) {
+        root.setOnApplyWindowInsetsListener((v, in) -> {
+            if (Build.VERSION.SDK_INT >= 30) {
+                Insets i = in.getInsets(WindowInsets.Type.systemBars()
+                        | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+                v.setPadding(i.left, i.top, i.right, i.bottom);
+                return WindowInsets.CONSUMED;
+            }
+            v.setPadding(in.getSystemWindowInsetLeft(), in.getSystemWindowInsetTop(),
+                    in.getSystemWindowInsetRight(), in.getSystemWindowInsetBottom());
+            return in.consumeSystemWindowInsets();
+        });
+    }
+
+    private void handleBack() {
+        if (Build.VERSION.SDK_INT >= 33) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(0, this::goBack);
+        }
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onBackPressed() { // Android 12 and earlier
+        goBack();
+    }
+
+    /** The page closes a dialog or panel first. If there is nothing to close, the app goes away. */
+    private void goBack() {
+        if (web == null) return;
+        web.evaluateJavascript("window.beamlyBack ? beamlyBack() : false", r -> {
+            if (!"true".equals(r)) moveTaskToBack(true);
+        });
+    }
+
+    // ---------- photos shared to Beamly from other apps ----------
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (takePhotoFrom(intent) && web != null) {
+            web.evaluateJavascript("window.beamlyIncoming && void beamlyIncoming()", null);
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private boolean takePhotoFrom(Intent in) {
+        if (in == null || in.getAction() == null) return false;
+        Uri u = null;
+        if (Intent.ACTION_SEND.equals(in.getAction())) u = in.getParcelableExtra(Intent.EXTRA_STREAM);
+        else if (Intent.ACTION_EDIT.equals(in.getAction())) u = in.getData();
+        // Only content from other apps, never a path into this app's own files.
+        if (u == null || !ContentResolver.SCHEME_CONTENT.equals(u.getScheme())) return false;
+        incoming = u;
+        return true;
+    }
+
+    // ---------- the photo picker ----------
+
+    private class Chooser extends WebChromeClient {
+        @Override
+        public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> done, FileChooserParams p) {
+            if (picking != null) picking.onReceiveValue(null);
+            picking = done;
+            Intent any = new Intent(Intent.ACTION_GET_CONTENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE).setType("image/*");
+            try {
+                if (Build.VERSION.SDK_INT >= 33) {
+                    try {
+                        startActivityForResult(new Intent(MediaStore.ACTION_PICK_IMAGES).setType("image/*"), PICK);
+                        return true;
+                    } catch (ActivityNotFoundException ignored) {
+                        // Fall through to the older picker.
+                    }
+                }
+                startActivityForResult(any, PICK);
+                return true;
+            } catch (ActivityNotFoundException e) {
+                picking = null;
+                return false;
+            }
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request != PICK || picking == null) return;
+        Uri u = result == RESULT_OK && data != null ? data.getData() : null;
+        picking.onReceiveValue(u == null ? null : new Uri[]{u});
+        picking = null;
+    }
+
+    // ---------- serving the page ----------
+
+    private class Client extends WebViewClient {
+        @Override
+        public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+            Uri u = r.getUrl();
+            String scheme = u.getScheme();
+            if ("blob".equals(scheme) || "data".equals(scheme) || "content".equals(scheme)) return null;
+            String path = u.getPath();
+            if (!HOST.equals(u.getHost()) || path == null || path.contains("..")) return missing();
+            try {
+                if (path.equals("/incoming")) {
+                    Uri photo = incoming;
+                    incoming = null;
+                    InputStream in = photo == null ? null : getContentResolver().openInputStream(photo);
+                    return in == null ? missing() : new WebResourceResponse("application/octet-stream", null, in);
+                }
+                String type = TYPES.get(path.substring(path.lastIndexOf('.') + 1));
+                boolean text = type != null && type.startsWith("text/");
+                return new WebResourceResponse(type, text ? "utf-8" : null, getAssets().open("www" + path));
+            } catch (IOException | SecurityException e) {
+                return missing();
+            }
+        }
+
+        private WebResourceResponse missing() {
+            return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found",
+                    new HashMap<>(), new ByteArrayInputStream(new byte[0]));
+        }
+
+        @Override
+        public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+            return !HOST.equals(r.getUrl().getHost()); // the editor never leaves its own page
+        }
+
+        @Override
+        public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
+            // Out of memory: start the page again instead of crashing.
+            ((FrameLayout) v.getParent()).removeView(v);
+            v.destroy();
+            web = null;
+            recreate();
+            return true;
+        }
+    }
+
+    // ---------- what the page can ask for (see assets/www/js/device.js) ----------
+
+    private class Bridge {
+        private Uri saving;
+        private OutputStream out;
+
+        @JavascriptInterface
+        public boolean hasIncoming() {
+            return incoming != null;
+        }
+
+        @JavascriptInterface
+        public synchronized boolean beginSave(String name, String type) {
+            cancelSave();
+            ContentValues c = new ContentValues();
+            c.put(MediaStore.Images.Media.DISPLAY_NAME, name);
+            c.put(MediaStore.Images.Media.MIME_TYPE, type);
+            c.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Beamly");
+            c.put(MediaStore.Images.Media.IS_PENDING, 1);
+            try {
+                saving = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, c);
+                out = saving == null ? null : getContentResolver().openOutputStream(saving);
+            } catch (IOException | RuntimeException e) {
+                out = null;
+            }
+            if (out == null) cancelSave();
+            return out != null;
+        }
+
+        @JavascriptInterface
+        public synchronized boolean write(String base64) {
+            if (out == null) return false;
+            try {
+                out.write(Base64.decode(base64, Base64.DEFAULT));
+                return true;
+            } catch (IOException | IllegalArgumentException e) {
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public synchronized String endSave() {
+            if (out == null) return "";
+            try {
+                out.close();
+                out = null;
+                ContentValues c = new ContentValues();
+                c.put(MediaStore.Images.Media.IS_PENDING, 0);
+                getContentResolver().update(saving, c, null, null);
+                String ref = saving.toString();
+                saving = null;
+                return ref;
+            } catch (IOException | RuntimeException e) {
+                cancelSave();
+                return "";
+            }
+        }
+
+        @JavascriptInterface
+        public synchronized void cancelSave() {
+            try {
+                if (out != null) out.close();
+            } catch (IOException ignored) {
+                // The unfinished file is removed below.
+            }
+            out = null;
+            if (saving != null) {
+                try {
+                    getContentResolver().delete(saving, null, null);
+                } catch (RuntimeException ignored) {
+                    // Android clears unfinished files by itself after a while.
+                }
+            }
+            saving = null;
+        }
+
+        @JavascriptInterface
+        public void share(String ref) {
+            Uri u = Uri.parse(ref);
+            Intent send = new Intent(Intent.ACTION_SEND).setType("image/*")
+                    .putExtra(Intent.EXTRA_STREAM, u)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            send.setClipData(android.content.ClipData.newRawUri(null, u));
+            runOnUiThread(() -> startActivity(Intent.createChooser(send, null)));
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (web != null) web.onPause();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (web != null) web.onResume();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (picking != null) picking.onReceiveValue(null);
+        picking = null;
+        if (web != null) web.destroy();
+        super.onDestroy();
+    }
+}

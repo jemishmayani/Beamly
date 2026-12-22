@@ -1,0 +1,43 @@
+# Beamly
+
+An Android photo editor that adds light, weather and atmosphere. It works offline and asks for no permissions.
+
+<p><img src="store/screenshot_2_light.png" width="200" alt="Sun rays in the light tool"> <img src="store/screenshot_3_rain.png" width="200" alt="Rain effect"> <img src="store/screenshot_4_fog.png" width="200" alt="Fog and stars together"></p>
+
+## What it does
+
+- 162 effects in 19 groups: beams, light leaks, rain, snow, fog, bokeh, water drops, stars, shadows and more
+- Light volume: place a light in the photo, aim it, and let dark objects block it
+- Up to 8 layers, each with strength, size, rotation, colour, blur, blend mode and an eraser
+- 11 looks, 11 adjustments, crop, rotate, flip, undo and redo
+- Saves JPG or PNG, up to 4096 pixels on the long side
+
+## Get the app from GitHub
+
+1. Open the **Actions** tab and choose the newest **Build Beamly** run. If there is none, press **Run workflow**.
+2. When it shows a green tick, download **Beamly-test-app**.
+3. Unzip it and open `Beamly-test.apk` on your phone. Android asks you to allow the install.
+
+Each test build is signed with a temporary key. If a new one won't install, remove the old test app first.
+
+To publish, follow [docs/PLAY_STORE.md](docs/PLAY_STORE.md).
+
+## Build it on a computer
+
+Open the folder in Android Studio and press Run, or run `./gradlew assembleDebug`. It needs JDK 17 and the Android 16 (API 36) SDK.
+
+## Where things are
+
+| Folder | Contents |
+| --- | --- |
+| `app/src/main/java` | The Android shell: photo picker, gallery saving, sharing, back button |
+| `app/src/main/assets/www` | The editor: `app.js` (interface), `engine.js` and `shaders.js` (drawing), `fx/` (effects) |
+| `tools` | Scripts that make the effects |
+| `store` | Play Store icon, banner, screenshots and listing text |
+| `docs` | Play Store guide and privacy policy |
+
+To try the editor in a desktop browser, run `python3 -m http.server` inside `app/src/main/assets/www`.
+
+## Rights
+
+The Beamly code, effects and logo belong to the owner of this repository. No open-source licence is granted. The Unbounded and Figtree fonts use the SIL Open Font License; the licence texts are in `app/src/main/assets/www/fonts`.

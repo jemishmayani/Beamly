@@ -1,0 +1,51 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Release signing comes from the environment, so no key or password is ever stored in the project.
+def keyFile = System.getenv('BEAMLY_KEYSTORE')
+
+android {
+    namespace 'io.github.jemishmayani.beamly'
+    compileSdk 36
+
+    defaultConfig {
+        // The permanent ID on Google Play. Change it before the first upload, or never.
+        applicationId 'io.github.jemishmayani.beamly'
+        minSdk 29
+        targetSdk 36
+        // Raise both for every update. On GitHub, the build number is used for the code.
+        versionCode Integer.parseInt(System.getenv('BEAMLY_VERSION_CODE') ?: '1')
+        versionName '1.0.0'
+    }
+
+    signingConfigs {
+        if (keyFile) {
+            release {
+                storeFile file(keyFile)
+                storePassword System.getenv('BEAMLY_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('BEAMLY_KEY_ALIAS')
+                keyPassword System.getenv('BEAMLY_KEY_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix '.debug' // lets the test app sit beside the Play Store one
+        }
+        release {
+            minifyEnabled false
+            if (keyFile) signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        abortOnError false
+    }
+}

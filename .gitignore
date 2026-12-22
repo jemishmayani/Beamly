@@ -1,0 +1,9 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.DS_Store
+# Signing keys must never be uploaded
+*.jks
+*.keystore

@@ -1,0 +1,169 @@
+// Draws the photo, its adjustments and every layer with WebGL 2.
+import { VERT, BASE, EFFECT, LIGHT, SHOW } from './shaders.js';
+
+const BLEND = { screen: 0, multiply: 1, normal: 2, add: 3, overlay: 4, softlight: 5 };
+const LOCAL = new Set(['light_volume', 'lens_flares', 'lightning', 'light_leaks', 'sun_rays', 'aurora']); // not repeated past their edges
+
+export class Engine {
+  constructor(canvas, onReady) {
+    this.canvas = canvas; this.onReady = onReady; this.tex = new Map(); this.photo = null; this.tick = 0;
+    this.gl = canvas.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: true });
+    if (!this.gl) throw new Error('webgl2');
+    canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.lost = true; });
+    canvas.addEventListener('webglcontextrestored', () => { this.lost = false; this.tex.clear(); this.init(); if (this.source) this.setPhoto(this.source); onReady(); });
+    this.init();
+  }
+
+  init() {
+    const gl = this.gl;
+    this.max = Math.min(4096, gl.getParameter(gl.MAX_TEXTURE_SIZE));
+    this.prog = {}; for (const [k, src] of Object.entries({ BASE, EFFECT, LIGHT, SHOW })) this.prog[k] = this.program(src);
+    const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    this.buf = [this.target(), this.target()]; this.bw = this.bh = 0;
+    this.white = this.texture(); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255]));
+    this.masks = new WeakMap(); this.photo = null;
+  }
+
+  program(frag) {
+    const gl = this.gl, p = gl.createProgram();
+    for (const [t, s] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, frag]]) {
+      const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o);
+      if (!gl.getShaderParameter(o, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(o));
+      gl.attachShader(p, o);
+    }
+    gl.bindAttribLocation(p, 0, 'a'); gl.linkProgram(p);
+    const u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS) || 0;
+    for (let i = 0; i < n; i++) { const a = gl.getActiveUniform(p, i); u[a.name] = [gl.getUniformLocation(p, a.name), a.type]; }
+    return { p, u };
+  }
+
+  texture(wrap, mip) {
+    const gl = this.gl, t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+    wrap = wrap || gl.CLAMP_TO_EDGE;
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mip ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+    return t;
+  }
+
+  target() { const gl = this.gl, t = this.texture(), f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); return { t, f }; }
+
+  resize(w, h) {
+    if (this.bw === w && this.bh === h) return;
+    const gl = this.gl; this.bw = w; this.bh = h;
+    for (const b of this.buf) { gl.bindTexture(gl.TEXTURE_2D, b.t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); }
+  }
+
+  setPhoto(src) {
+    const gl = this.gl; if (this.photo) gl.deleteTexture(this.photo);
+    this.source = src; this.w = src.width; this.h = src.height;
+    this.photo = this.texture(0, true);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src); gl.generateMipmap(gl.TEXTURE_2D);
+  }
+
+  // Half-size textures while editing; full 3072 x 4096 when zoomed in or saving.
+  async load(id, full) {
+    const key = id + (full ? '@full' : ''); let e = this.tex.get(key);
+    if (!e) { e = { used: ++this.tick }; this.tex.set(key, e); e.wait = this.fetch(id, full).then(t => { e.t = t; }, x => { this.tex.delete(key); throw x; }); }
+    e.used = ++this.tick; await e.wait; return e.t;
+  }
+
+  async fetch(id, full) {
+    const r = await fetch(`fx/${id}.webp`); if (!r.ok) throw new Error('effect ' + id);
+    const blob = await r.blob(), o = { premultiplyAlpha: 'premultiply', colorSpaceConversion: 'none' };
+    if (!full || this.max < 4096) Object.assign(o, { resizeWidth: 1536, resizeHeight: 2048, resizeQuality: 'high' });
+    const img = await createImageBitmap(blob, o), gl = this.gl;
+    const t = this.texture(gl.MIRRORED_REPEAT, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img); gl.generateMipmap(gl.TEXTURE_2D); img.close();
+    return t;
+  }
+
+  trim(keep, limit = 6) {
+    const old = [...this.tex].filter(([k, e]) => e.t && !keep.has(k.replace('@full', ''))).sort((a, b) => a[1].used - b[1].used);
+    while (this.tex.size > limit && old.length) this.drop(old.shift()[0]);
+  }
+  drop(k) { const e = this.tex.get(k); if (e?.t) this.gl.deleteTexture(e.t); this.tex.delete(k); }
+
+  maskTex(m) {
+    if (!m) return this.white;
+    const gl = this.gl; let e = this.masks.get(m);
+    if (!e) { e = { t: this.texture(), v: -1 }; this.masks.set(m, e); }
+    if (e.v !== m.v) { e.v = m.v; gl.bindTexture(gl.TEXTURE_2D, e.t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, m.c); }
+    return e.t;
+  }
+
+  pass(name, out, region, flip, uni, tex) {
+    const gl = this.gl, { p, u } = this.prog[name];
+    gl.useProgram(p); gl.bindFramebuffer(gl.FRAMEBUFFER, out ? out.f : null); gl.viewport(0, 0, this.bw, this.bh);
+    const all = { region, flip, size: [this.w, this.h], ...uni }; let n = 0;
+    for (const [k, t] of Object.entries(tex)) if (u[k]) { gl.activeTexture(gl.TEXTURE0 + n); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(u[k][0], n++); }
+    for (const [k, v] of Object.entries(all)) {
+      if (!u[k] || k in tex) continue; const [l, type] = u[k];
+      if (type === gl.FLOAT) gl.uniform1f(l, v); else if (type === gl.INT) gl.uniform1i(l, v);
+      else if (type === gl.FLOAT_VEC2) gl.uniform2fv(l, v); else if (type === gl.FLOAT_VEC3) gl.uniform3fv(l, v); else gl.uniform4fv(l, v);
+    }
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.activeTexture(gl.TEXTURE0);
+  }
+
+  // Runs every layer over one region. Leaves the result in this.buf[returned index].
+  compose(doc, region, flip, get) {
+    this.pass('BASE', this.buf[0], region, flip, doc.adj, { photo: this.photo }); let i = 0;
+    for (const y of doc.layers) {
+      if (!y.on) continue;
+      const under = this.buf[i].t, mask = this.maskTex(y.mask);
+      if (y.type === 'light') this.pass('LIGHT', this.buf[1 - i], region, flip, { ...y, light: [y.lx, y.ly], aim: [y.ax, y.ay], colour: hex(y.col) }, { under, photo: this.photo, mask });
+      else {
+        const t = get(y); if (!t) continue;
+        this.pass('EFFECT', this.buf[1 - i], region, flip, {
+          opacity: y.opacity, scale: y.scale, angle: y.angle, hue: y.hue * Math.PI, sat: y.sat, bright: y.bright, blur: y.blur, shift: [y.x, y.y],
+          mirror: [y.fh ? -1 : 1, y.fv ? -1 : 1], blend: BLEND[y.blend], cover: Math.max(1, this.w / this.h / .75), tile: LOCAL.has(y.fx.split('-')[0]) ? 0 : 1,
+        }, { under, tex: t, mask });
+      }
+      i = 1 - i;
+    }
+    return i;
+  }
+
+  // Draws the visible region. Effects that are still loading appear as soon as they arrive.
+  draw(doc, region, w, h, full, bg) {
+    if (this.lost || !this.photo) return;
+    if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
+    this.resize(w, h);
+    const ids = new Set(doc.layers.filter(y => y.fx).map(y => y.fx)), sharp = full && ids.size <= 3;
+    const get = y => {
+      const want = this.tex.get(y.fx + (sharp ? '@full' : ''));
+      if (want?.t) { want.used = ++this.tick; return want.t; }
+      if (!want) this.load(y.fx, sharp).then(() => this.onReady(), () => this.onReady(y.fx));
+      return this.tex.get(y.fx)?.t || this.tex.get(y.fx + '@full')?.t;
+    };
+    const i = this.compose(doc, region, 1, get);
+    this.pass('SHOW', null, region, 1, { bg }, { under: this.buf[i].t });
+    if (!sharp) for (const k of [...this.tex.keys()]) if (k.endsWith('@full') && this.tex.get(k).t && this.tex.get(k.slice(0, -5))?.t) this.drop(k);
+    this.trim(ids);
+  }
+
+  // Saves in tiles, so a 16-megapixel photo never needs one huge buffer.
+  async render(doc, W, H, progress) {
+    const gl = this.gl, T = 1024, out = document.createElement('canvas'), x = out.getContext('2d'), layers = doc.layers.filter(y => y.on && y.fx), ids = [...new Set(layers.map(y => y.fx))];
+    out.width = W; out.height = H;
+    const full = ids.length <= 3 && Math.max(W, H) > 2048;
+    for (const id of ids) await this.load(id, full);
+    const px = new Uint8Array(T * T * 4), n = Math.ceil(W / T) * Math.ceil(H / T); let k = 0;
+    try {
+      for (let ty = 0; ty < H; ty += T) for (let tx = 0; tx < W; tx += T) {
+        this.resize(T, T);
+        const i = this.compose(doc, [tx / W, ty / H, T / W, T / H], -1, y => this.tex.get(y.fx + (full ? '@full' : ''))?.t);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, this.buf[i].f); gl.readPixels(0, 0, T, T, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        if (this.lost || gl.isContextLost()) throw new Error('memory');
+        x.putImageData(new ImageData(new Uint8ClampedArray(px), T, T), tx, ty);
+        progress(++k / n); await new Promise(r => setTimeout(r));
+      }
+    } finally { gl.bindFramebuffer(gl.FRAMEBUFFER, null); }
+    return out;
+  }
+}
+
+export const hex = c => [1, 3, 5].map(i => parseInt(c.substr(i, 2), 16) / 255);
