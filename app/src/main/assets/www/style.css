@@ -42,7 +42,7 @@ header .lens{display:flex;pointer-events:auto}
 #src::before{background:radial-gradient(circle at 35% 28%,#fff,var(--sun) 62%);inset:10px}
 .dot{transition:opacity .15s}.dot:active{opacity:.35}
 #ring{position:absolute;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 1px #0009;pointer-events:none;transform:translate(-50%,-50%)}
-#note{position:absolute;left:50%;top:calc(var(--t) + 72px);transform:translateX(-50%);background:#12181eb8;border:1px solid #fff3;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border-radius:20px;padding:8px 16px;font-size:15px;pointer-events:none;width:max-content;max-width:86%;text-align:center}
+#note{position:absolute;left:50%;bottom:calc(var(--b) + 232px);transform:translateX(-50%);background:#12181eb8;border:1px solid #fff3;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border-radius:20px;padding:8px 16px;font-size:15px;pointer-events:none;width:max-content;max-width:86%;text-align:center}
 #tip{position:fixed;z-index:5;background:#eef3f8f2;color:#121a22;font-weight:600;font-size:15px;border-radius:16px;padding:7px 14px;pointer-events:none;box-shadow:0 6px 20px #0008;white-space:nowrap}
 #note:empty{display:none}
 #crop{position:absolute;box-shadow:0 0 0 4000px #0009;border:1.5px solid #fff;touch-action:none}
@@ -57,12 +57,9 @@ header .lens{display:flex;pointer-events:auto}
 .row{display:flex;gap:4px;overflow-x:auto;padding:0 10px;scrollbar-width:none;flex:none;align-items:center;-webkit-mask:linear-gradient(90deg,transparent,#000 14px calc(100% - 14px),transparent);mask:linear-gradient(90deg,transparent,#000 14px calc(100% - 14px),transparent)}
 .row::-webkit-scrollbar{display:none}
 .row>*{flex:none}
-/* An icon button. Only the chosen one spells out its name. */
-.t{min-width:46px;height:46px;border-radius:23px;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:0 11px;font-size:15px;white-space:nowrap;color:var(--dim);position:relative}
-.t span{display:none}
+/* A tool. Always a word. */
+.t{min-width:46px;height:46px;border-radius:23px;display:inline-flex;align-items:center;justify-content:center;padding:0 13px;font-size:15px;white-space:nowrap;color:var(--dim);position:relative}
 .t[aria-pressed=true],.t[aria-selected=true]{color:#fff;background:linear-gradient(160deg,#fff6,#fff2 60%,#fff3);box-shadow:inset 0 1px 1px #fffa,inset 0 -1px 1px #fff4,0 2px 8px #0003}
-.t[aria-pressed=true] span,.t[aria-selected=true] span{display:inline}
-.t.named{padding:0 13px}.t.named span{display:inline}
 .t.hot{color:var(--hi)}
 .t.on::after{content:"";position:absolute;right:8px;top:8px;width:6px;height:6px;border-radius:50%;background:var(--sun)}
 .gap{width:1px;height:24px;background:#fff4;margin:0 4px}
@@ -70,8 +67,7 @@ header .lens{display:flex;pointer-events:auto}
 .th img{width:100%;height:100%;object-fit:cover;display:block}
 .th::after{content:"";position:absolute;inset:0;border-radius:18px;box-shadow:inset 0 1px 1px #fff9,inset 0 0 0 1px #fff3}
 .th[aria-pressed=true]::after{box-shadow:inset 0 0 0 3px var(--sun),inset 0 0 0 4px #fff8}
-.th .ic{position:absolute;inset:0;margin:auto;filter:drop-shadow(0 1px 3px #000)}
-.th[aria-pressed=true] .veil{position:absolute;inset:0;background:#0005}
+.veil{position:absolute;inset:0;background:#0007;color:#fff;display:grid;place-items:center;text-align:center;font-weight:600;font-size:13px;line-height:1.15;padding:4px}
 .th.off{opacity:.45}
 .sl{display:grid;grid-template-columns:1fr 46px;gap:12px;padding:0 14px 0 20px;align-items:center}
 .sl output{font-variant-numeric:tabular-nums;font-weight:600;font-size:15px;text-align:right}
@@ -97,12 +93,12 @@ dialog small{display:block;font-size:13px;color:var(--dim);overflow-wrap:anywher
 dialog progress{width:100%;height:10px;accent-color:var(--sun)}
 dialog img{display:block;max-width:100%;max-height:40vh;margin:0 auto 14px;border-radius:18px}
 
-#tabs .t{flex:none;min-width:44px;padding:0 10px}
+#tabs .t{flex:1 1 auto;min-width:0;padding:0 2px;font-size:clamp(13px,3.8vw,15px)}
 /* The crop shade covers the drawn glass, so these panels use page glass instead. */
 [data-tab=crop] .lens{background:linear-gradient(150deg,#fff4,#ffffff14 40%,#ffffff24),#18202a80;box-shadow:inset 0 1.5px 1px #fffa,inset 0 -1px 1px #fff5;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
 
 @media (orientation:landscape) and (min-width:640px){
-  #panel,#tabs{left:auto;width:372px}#panel{bottom:calc(var(--b) + 78px)}header{right:calc(var(--r) + 396px)}
+  #panel,#tabs{left:auto;width:372px}#panel{bottom:calc(var(--b) + 78px)}header{right:calc(var(--r) + 396px)}#note{left:calc((100% - 396px)/2);bottom:24px}
   #sun{width:104vh;left:auto;right:-6vh;top:50%;transform:translateY(-50%)}#intro{bottom:auto;top:50%;transform:translateY(-50%);max-width:380px}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

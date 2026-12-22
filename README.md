@@ -18,7 +18,7 @@ An Android photo editor that adds light, weather and atmosphere. It works offlin
 2. When it shows a green tick, download **Beamly-test-app**.
 3. Unzip it and open `Beamly-test.apk` on your phone. Android asks you to allow the install.
 
-Each test build is signed with a temporary key. If a new one won't install, remove the old test app first.
+New test builds install straight over the old one. They share a public test key (`tools/test-app.keystore`), which is never used for the Play Store version.
 
 To publish, follow [docs/PLAY_STORE.md](docs/PLAY_STORE.md).
 

@@ -13,17 +13,18 @@ const ADJ = [['exposure', 'Exposure', -1], ['contrast', 'Contrast', -1], ['highl
 const ZERO = Object.fromEntries(ADJ.map(a => [a[0], 0]));
 const LOOKS = { Original: {}, Golden: { warmth: .5, highlights: -.2, saturation: .1, fade: .15 }, Dusk: { warmth: -.3, tint: .3, contrast: .1, exposure: -.15, fade: .2 }, Monsoon: { warmth: -.45, saturation: -.3, contrast: .12, exposure: -.12, vignette: .3 }, Cinema: { contrast: .3, shadows: .15, warmth: .15, saturation: -.15, vignette: .35 }, Film: { fade: .5, grain: .4, warmth: .2, contrast: .1, saturation: -.1 }, Bright: { exposure: .25, shadows: .3, highlights: -.2, saturation: .12 }, Night: { exposure: -.4, warmth: -.5, contrast: .2, saturation: -.2, vignette: .45 }, Vivid: { saturation: .4, contrast: .2 }, Mono: { saturation: -1, contrast: .2 }, 'Soft mono': { saturation: -1, fade: .45, grain: .3 } };
 const LIGHTS = {
-  'Sun rays': { mode: 0, lx: .72, ly: .06, ax: .36, ay: .86, volume: .8, reach: .66, spread: .75, soft: .35, haze: .35, dust: .35, behind: .7, dim: .15, col: '#ffe3a6' },
+  'Sun rays': { mode: 0, lx: .72, ly: .06, ax: .36, ay: .86, volume: .8, reach: .66, spread: 1, soft: .3, haze: .25, dust: .3, behind: 0, dim: .1, col: '#ffe3a6' },
   Spotlight: { mode: 1, lx: .5, ly: -.04, ax: .5, ay: .8, volume: .75, reach: .75, spread: .24, soft: .4, haze: .5, dust: .5, behind: 0, dim: .6, col: '#fff3dc' },
   'Window beam': { mode: 1, lx: -.05, ly: .08, ax: .7, ay: .8, volume: .7, reach: .85, spread: .14, soft: .3, haze: .45, dust: .7, behind: .15, dim: .35, col: '#ffd99a' },
-  Moonlight: { mode: 0, lx: .82, ly: -.03, ax: .4, ay: .9, volume: .7, reach: .6, spread: .6, soft: .5, haze: .4, dust: .1, behind: .5, dim: .7, col: '#a9c6ff' },
+  Moonlight: { mode: 0, lx: .82, ly: -.03, ax: .4, ay: .9, volume: .7, reach: .6, spread: 1, soft: .5, haze: .3, dust: .1, behind: 0, dim: .55, col: '#a9c6ff' },
   'Neon stage': { mode: 1, lx: .12, ly: -.03, ax: .62, ay: .85, volume: .9, reach: .8, spread: .18, soft: .35, haze: .6, dust: .3, behind: 0, dim: .7, col: '#ff5fa8' },
   'Soft glow': { mode: 2, lx: .6, ly: .3, ax: .5, ay: .7, volume: .6, reach: .45, spread: .7, soft: .7, haze: .2, dust: 0, behind: .35, dim: 0, col: '#ffc58a' },
 };
-const LSL = [['volume', 'Volume'], ['reach', 'Reach'], ['spread', 'Spread'], ['soft', 'Softness'], ['haze', 'Haze'], ['dust', 'Dust'], ['behind', 'Behind subject'], ['dim', 'Darken photo'], ['opacity', 'Strength']];
+const LSL = [['volume', 'Volume'], ['bright', 'Bright areas'], ['reach', 'Reach'], ['spread', 'Spread'], ['soft', 'Softness'], ['haze', 'Haze'], ['dust', 'Dust'], ['behind', 'Behind subject'], ['dim', 'Darken photo'], ['opacity', 'Strength']];
 const LCOL = ['#ffffff', '#ffe3a6', '#ffae5c', '#ff5fa8', '#a9c6ff', '#5fe6d2'];
 // key, label, min, max, neutral, how the number is shown
 const pct = v => Math.round(v * 100), FSL = [['opacity', 'Strength', 0, 1, 0, pct], ['scale', 'Size', .3, 4, 1, pct], ['angle', 'Rotate', -Math.PI, Math.PI, 0, v => Math.round(v * 57.2958) + '°'], ['bright', 'Brightness', 0, 2, 1, pct], ['hue', 'Hue', -1, 1, 0, v => Math.round(v * 180) + '°'], ['sat', 'Colour', 0, 2, 1, pct], ['blur', 'Blur', 0, 1, 0, pct]];
+const SHARE = ['share', 'Bright areas', 0, 1, 0, pct];
 const BLENDS = [['screen', 'Screen'], ['add', 'Add'], ['softlight', 'Soft light'], ['overlay', 'Overlay'], ['multiply', 'Multiply'], ['normal', 'Normal']];
 const TABS = [['effects', 'Effects'], ['light', 'Light'], ['looks', 'Looks'], ['adjust', 'Adjust'], ['crop', 'Crop'], ['layers', 'Layers']];
 
@@ -78,14 +79,12 @@ function marks() {
 }
 
 // ---------- panels ----------
-// Tools with a well-known picture show an icon. Everything else shows its name.
-const CLEAR = new Set(['back', 'plus', 'bin', 'done', 'reset', 'erase', 'angle', 'fh', 'fv', 'turn', 'eye', 'hid', 'up', 'edit', 'sun_rays', 'rain', 'snow', 'lightning', 'water_drops', 'stars', 'falling', 'embers', 'effects', 'light']);
-const btn = (a, v, icon, label, on, x = '') => `<button class="t ${x} ${CLEAR.has(icon) ? '' : 'named'}" data-a="${a}" data-v="${esc(v)}" aria-label="${esc(label)}" aria-pressed="${!!on}">${CLEAR.has(icon) ? ic(icon) : ''}<span>${esc(label)}</span></button>`;
+// Every tool in the panels and the bottom bar is a word. Icons are only used in the top bar.
+const btn = (a, v, label, on, x = '') => `<button class="t ${x}" data-a="${a}" data-v="${esc(v)}" aria-pressed="${!!on}">${esc(label)}</button>`;
 const slider = (a, v, label, min, max, val, zero, show) => `<label class="sl"><input type="range" aria-label="${label}" data-a="${a}" data-v="${v}" min="${min}" max="${max}" step="any" value="${val}" style="--p:${100 * (val - min) / (max - min)}%;--z:${100 * (zero - min) / (max - min)}%"><output>${show(val)}</output></label>`;
 const gap = '<i class="gap"></i>', row = (k, x) => `<div class="row" data-k="${k}">${x}</div>`;
-const eraser = () => row('er', btn('tool', '', 'done', 'Done') + gap + btn('brush', 'erase', 'erase', 'Erase', brush.erase) + btn('brush', 'back', 'restore', 'Bring back', !brush.erase) + btn('clear', '', 'reset', 'Reset mask')) + slider('bsize', '', 'Brush size', .02, .4, brush.size, .02, pct);
-const PIC = { 'Sun rays': 'rays', Spotlight: 'beam', 'Window beam': 'window', Moonlight: 'moon', 'Neon stage': 'neon', 'Soft glow': 'glow' };
-const presets = () => Object.keys(LIGHTS).map(k => btn('light', k, PIC[k], k)).join('');
+const eraser = () => row('er', btn('tool', '', 'Done') + gap + btn('brush', 'erase', 'Erase', brush.erase) + btn('brush', 'back', 'Bring back', !brush.erase) + btn('clear', '', 'Reset mask')) + slider('bsize', '', 'Brush size', .02, .4, brush.size, .02, pct);
+const presets = () => Object.keys(LIGHTS).map(k => btn('light', k, k)).join('');
 const RATIOS = [['free', 'Free'], ['orig', 'Original'], ['1:1'], ['4:5'], ['3:4'], ['2:3'], ['9:16'], ['5:4'], ['4:3'], ['3:2'], ['16:9']];
 
 function panel() {
@@ -95,28 +94,28 @@ function panel() {
       const t = tool.fx;
       if (t === 'erase') h = eraser();
       else {
-        h = row('fx', btn('tool', '', 'back', 'Back to effects') + gap + FSL.map(s => btn('tool', s[0], s[0], s[1], t === s[0])).join('') + btn('tool', 'blend', 'blend', 'Blend', t === 'blend') + btn('tool', 'erase', 'erase', 'Eraser') + btn('fh', '', 'fh', 'Flip') + btn('fv', '', 'fv', 'Flip upside down') + gap + btn('delete', y.id, 'bin', 'Remove', 0, 'hot'));
-        const s = FSL.find(s => s[0] === t); h += s ? slider('fx', t, s[1], s[2], s[3], y[t], s[4], s[5]) : row('bl', BLENDS.map(b => btn('blend', b[0], b[0], b[1], y.blend === b[0])).join(''));
+        h = row('fx', btn('tool', '', 'Back') + gap + [...FSL.slice(0, 1), ...(FX[y.fx].cat === 'sun_rays' ? [SHARE] : []), ...FSL.slice(1)].map(s => btn('tool', s[0], s[1], t === s[0])).join('') + btn('tool', 'blend', 'Blend', t === 'blend') + btn('tool', 'erase', 'Eraser') + btn('fh', '', 'Flip') + btn('fv', '', 'Flip vertical') + gap + btn('delete', y.id, 'Remove', 0, 'hot'));
+        const s = [...FSL, SHARE].find(s => s[0] === t); h += s ? slider('fx', t, s[1], s[2], s[3], y[t], s[4], s[5]) : row('bl', BLENDS.map(b => btn('blend', b[0], b[1], y.blend === b[0])).join(''));
       }
-    } else h = row('cats', (y?.type === 'fx' ? btn('another', '', 'plus', 'Add another effect', 0, 'hot') + gap : '') + CATS.map(c => btn('cat', c, c, NICE(c), c === cat)).join('')) +
-      row('ths', EFFECTS.filter(e => e.cat === cat).map(e => `<button class="th" data-a="pick" data-v="${e.id}" aria-label="${esc(e.name)}" aria-pressed="${y?.fx === e.id}" style="background-image:url(${thumb})"><img src="th/${e.id}.webp" alt="" style="mix-blend-mode:${e.blend}">${y?.fx === e.id ? '<div class="veil"></div>' + ic('edit') : ''}</button>`).join(''));
+    } else h = row('cats', (y?.type === 'fx' ? btn('another', '', 'Add', 0, 'hot') + gap : '') + CATS.map(c => btn('cat', c, NICE(c), c === cat)).join('')) +
+      row('ths', EFFECTS.filter(e => e.cat === cat).map(e => `<button class="th" data-a="pick" data-v="${e.id}" aria-label="${esc(e.name)}" aria-pressed="${y?.fx === e.id}" style="background-image:url(${thumb})"><img src="th/${e.id}.webp" alt="" style="mix-blend-mode:${e.blend}">${y?.fx === e.id ? '<div class="veil">Edit</div>' : ''}</button>`).join(''));
   } else if (tab === 'light') {
     if (y?.type !== 'light') h = row('lp0', presets());
     else if (tool.light === 'erase') h = eraser();
     else {
-      const t = tool.light || 'volume', s = LSL.find(s => s[0] === t);
-      h = row('lt', btn('tool', 'presets', 'presets', 'Presets', t === 'presets') + btn('tool', 'mode', 'mode', 'Type', t === 'mode') + btn('tool', 'col', 'col', 'Colour', t === 'col') + gap + LSL.map(s => btn('tool', s[0], s[0], s[1], t === s[0])).join('') + btn('tool', 'erase', 'erase', 'Eraser') + gap + btn('newlight', '', 'plus', 'Add another light', 0, 'hot') + btn('delete', y.id, 'bin', 'Remove', 0, 'hot'));
-      h += s ? slider('light', t, s[1], 0, 1, y[t], 0, pct) : row('l2', t === 'presets' ? presets() : t === 'mode' ? [['rays', 'Rays'], ['beam', 'Beam'], ['glow', 'Glow']].map((m, i) => btn('mode', i, m[0], m[1], y.mode === i)).join('') :
+      const t = !tool.light || tool.light === (y.mode === 0 ? 'behind' : 'bright') ? 'volume' : tool.light, s = LSL.find(s => s[0] === t);
+      h = row('lt', btn('tool', 'presets', 'Presets', t === 'presets') + btn('tool', 'mode', 'Type', t === 'mode') + btn('tool', 'col', 'Colour', t === 'col') + gap + LSL.filter(s => s[0] !== (y.mode === 0 ? 'behind' : 'bright')).map(s => btn('tool', s[0], s[1], t === s[0])).join('') + btn('tool', 'erase', 'Eraser') + gap + btn('newlight', '', 'Add light', 0, 'hot') + btn('delete', y.id, 'Remove', 0, 'hot'));
+      h += s ? slider('light', t, s[1], 0, 1, y[t], 0, pct) : row('l2', t === 'presets' ? presets() : t === 'mode' ? [['rays', 'Rays'], ['beam', 'Beam'], ['glow', 'Glow']].map((m, i) => btn('mode', i, m[1], y.mode === i)).join('') :
         LCOL.map(c => `<button class="sw" data-a="col" data-v="${c}" style="--c:${c}" aria-label="Light colour" aria-pressed="${y.col === c}"></button>`).join('') + `<input type="color" data-a="col" value="${y.col}" aria-label="Any light colour">`);
     }
   } else if (tab === 'looks') h = row('looks', Object.entries(LOOKS).map(([k, a]) => `<button class="th" data-a="look" data-v="${k}" aria-label="${k}" aria-pressed="${doc.look === k}"><img src="${lookThumb(k, a)}" alt=""></button>`).join(''));
-  else if (tab === 'adjust') { const t = tool.adj || 'exposure', a = ADJ.find(a => a[0] === t); h = row('adj', ADJ.map(a => btn('tool', a[0], a[0] === 'shadows' ? 'shadow' : a[0], a[1], a[0] === t, doc.adj[a[0]] ? 'on' : '')).join('') + gap + btn('reset', '', 'reset', 'Reset all adjustments', 0, 'hot')) + slider('adj', t, a[1], a[2], 1, doc.adj[t], 0, pct); }
-  else if (tab === 'crop') h = row('ra', RATIOS.map(r => `<button class="t named" data-a="ratio" data-v="${r[0]}" aria-label="${r[1] || r[0]}" aria-pressed="${crop.k === r[0]}"><span>${r[1] || r[0]}</span></button>`).join('')) + row('cr', btn('turn', '', 'turn', 'Rotate 90 degrees') + btn('mirror', '', 'fh', 'Flip') + gap + btn('docrop', '', 'done', 'Apply crop', 0, 'hot'));
+  else if (tab === 'adjust') { const t = tool.adj || 'exposure', a = ADJ.find(a => a[0] === t); h = row('adj', ADJ.map(a => btn('tool', a[0], a[1], a[0] === t, doc.adj[a[0]] ? 'on' : '')).join('') + gap + btn('reset', '', 'Reset', 0, 'hot')) + slider('adj', t, a[1], a[2], 1, doc.adj[t], 0, pct); }
+  else if (tab === 'crop') h = row('ra', RATIOS.map(r => `<button class="t" data-a="ratio" data-v="${r[0]}" aria-pressed="${crop.k === r[0]}">${r[1] || r[0]}</button>`).join('')) + row('cr', btn('turn', '', 'Rotate 90°') + btn('mirror', '', 'Flip') + gap + btn('docrop', '', 'Apply', 0, 'hot'));
   else {
     const i = doc.layers.indexOf(y);
-    h = row('lay', doc.layers.map(l => `<button class="th ${l.on ? '' : 'off'}" data-a="choose" data-v="${l.id}" aria-label="${esc(l.type === 'light' ? 'Light' : FX[l.fx].name)}" aria-pressed="${l.id === sel}" style="background-image:url(${thumb})">${l.type === 'light' ? `<div class="veil" style="position:absolute;inset:0;background:${l.col}55"></div>` : `<img src="th/${l.fx}.webp" alt="" style="mix-blend-mode:${FX[l.fx].blend}">`}${ic(l.type === 'light' ? ['rays', 'beam', 'glow'][l.mode] : FX[l.fx].cat)}</button>`).reverse().join('')) +
-      (y ? row('la', btn('open', y.id, 'edit', 'Edit') + btn('eye', y.id, y.on ? 'eye' : 'hid', y.on ? 'Hide' : 'Show') + (i < doc.layers.length - 1 ? btn('raise', y.id, 'up', 'Move up') : '') + gap + btn('delete', y.id, 'bin', 'Remove', 0, 'hot')) : '');
-    if (!doc.layers.length) h = row('la', btn('goto', 'effects', 'effects', 'Add an effect') + btn('goto', 'light', 'light', 'Add a light'));
+    h = row('lay', doc.layers.map(l => `<button class="th ${l.on ? '' : 'off'}" data-a="choose" data-v="${l.id}" aria-label="${esc(l.type === 'light' ? 'Light' : FX[l.fx].name)}" aria-pressed="${l.id === sel}" style="background-image:url(${thumb})">${l.type === 'light' ? `<img src="th/light_volume-spotlight.webp" alt="" style="mix-blend-mode:screen">` : `<img src="th/${l.fx}.webp" alt="" style="mix-blend-mode:${FX[l.fx].blend}">`}<div class="veil">${l.type === 'light' ? 'Light' : NICE(FX[l.fx].cat)}</div></button>`).reverse().join('')) +
+      (y ? row('la', btn('open', y.id, 'Edit') + btn('eye', y.id, y.on ? 'Hide' : 'Show') + (i < doc.layers.length - 1 ? btn('raise', y.id, 'Move up') : '') + gap + btn('delete', y.id, 'Remove', 0, 'hot')) : '');
+    if (!doc.layers.length) h = row('la', btn('goto', 'effects', 'Add an effect') + btn('goto', 'light', 'Add a light'));
   }
   document.body.dataset.tab = tab;
   const p = $('panel'), pos = {}; if (document.activeElement?.type === 'range') document.activeElement.blur();
@@ -125,7 +124,7 @@ function panel() {
   p.querySelectorAll('[data-k]').forEach(r => { if (same || r.dataset.k !== 'ths') r.scrollLeft = pos[r.dataset.k] || 0; });
   // The chosen button grows to show its name, so keep it in view.
   p.querySelectorAll('.t[aria-pressed=true]').forEach(b => { const r = b.parentNode, x = b.offsetLeft - r.offsetLeft; if (x < r.scrollLeft + 14) r.scrollLeft = x - 40; else if (x + b.offsetWidth > r.scrollLeft + r.clientWidth - 14) r.scrollLeft = x + b.offsetWidth - r.clientWidth + 40; });
-  $('tabs').innerHTML = TABS.map(t => `<button class="t" data-tab="${t[0]}" aria-label="${t[1]}" aria-selected="${tab === t[0]}">${ic(t[0])}<span>${t[1]}</span></button>`).join('');
+  $('tabs').innerHTML = TABS.map(t => `<button class="t" data-tab="${t[0]}" aria-selected="${tab === t[0]}">${t[1]}</button>`).join('');
   $('undo').disabled = !undo.length; $('redo').disabled = !redo.length;
 }
 
@@ -143,11 +142,12 @@ function makeThumb() { const s = Math.min(photo.width, photo.height); tiny = doc
 // ---------- actions ----------
 // Where an effect lands: its source goes to the same spot in any photo shape, and always in view.
 function place(id) {
+  if (['sun_rays', 'lens_flares'].includes(FX[id].cat)) return { x: eng.hot[0], y: eng.hot[1] }; // start on the photo's own light
   const f = FX[id], a = photo.width / photo.height, c = Math.max(1, a / .75), v = x => Math.min(.95, Math.max(.05, x));
   return f.cat === 'light_leaks' ? { x: v(f.at[0]), y: v(f.at[1]) } : { x: v(.5 + (f.at[0] - .5) * .75 * c / a), y: v(.5 + (f.at[1] - .5) * c) };
 }
-const newFx = id => ({ id: uid++, type: 'fx', fx: id, on: true, opacity: .85, ...place(id), scale: 1, angle: 0, fh: false, fv: false, hue: 0, sat: 1, bright: 1, blur: 0, blend: FX[id].blend, mask: null });
-const newLight = k => ({ id: uid++, type: 'light', on: true, opacity: 1, mask: null, ...LIGHTS[k] });
+const newFx = id => ({ id: uid++, type: 'fx', fx: id, on: true, opacity: .85, ...place(id), scale: 1, angle: 0, fh: false, fv: false, hue: 0, sat: 1, bright: 1, blur: 0, share: .35, blend: FX[id].blend, mask: null });
+const newLight = k => { const l = { id: uid++, type: 'light', on: true, opacity: 1, bright: .35, mask: null, ...LIGHTS[k] }; if (l.mode === 0) moveSource(l, ...eng.hot); return l; };
 function add(l) { if (doc.layers.length >= 8) { undo.pop(); note('You can use up to 8 layers. Remove one to add more.'); return false; } doc.layers.push(l); sel = l.id; return true; }
 const ACT = {
   cat: v => { cat = v; },
@@ -159,7 +159,7 @@ const ACT = {
   another: () => { sel = null; note('Tap an effect to add it on top'); },
   tool: v => { tool[tab === 'effects' ? 'fx' : tab === 'light' ? 'light' : 'adj'] = v; if (v === 'erase') note('Brush over the parts you want to clear'); },
   blend: v => { push(); layer().blend = v; }, fh: () => { push(); layer().fh = !layer().fh; }, fv: () => { push(); layer().fv = !layer().fv; },
-  light: v => { push(); const y = layer(); if (y?.type === 'light') Object.assign(y, LIGHTS[v]); else if (add(newLight(v))) note('Drag the bright dot to move the light'); },
+  light: v => { push(); const y = layer(); if (y?.type === 'light') { const at = [y.lx, y.ly]; Object.assign(y, LIGHTS[v]); moveSource(y, ...at); } else if (add(newLight(v))) note(LIGHTS[v].mode ? 'Drag the bright dot to move the light' : 'Rays come from the bright parts. Drag the dot to change their direction.', 3600); },
   newlight: () => { sel = null; },
   mode: v => { push(); layer().mode = +v; }, col: v => { push(); layer().col = v; },
   look: v => { push(); doc.adj = { ...ZERO, ...LOOKS[v] }; doc.look = v; note(v, 1400); }, reset: () => { push(); doc.adj = { ...ZERO }; doc.look = 'Original'; },
@@ -199,7 +199,7 @@ $('panel').addEventListener('input', e => {
     if (a === 'col') layer().col = i.value; else if (a === 'adj') { doc.adj[v] = Math.abs(i.value) < .02 ? 0 : +i.value; doc.look = '-'; } else layer()[v] = +i.value;
     draw();
   }
-  if (i.type === 'range') { const s = a === 'fx' && FSL.find(s => s[0] === v); i.nextElementSibling.textContent = (s ? s[5] : pct)(+i.value); i.style.setProperty('--p', 100 * (i.value - i.min) / (i.max - i.min) + '%'); }
+  if (i.type === 'range') { const s = a === 'fx' && [...FSL, SHARE].find(s => s[0] === v); i.nextElementSibling.textContent = (s ? s[5] : pct)(+i.value); i.style.setProperty('--p', 100 * (i.value - i.min) / (i.max - i.min) + '%'); }
 });
 $('panel').addEventListener('change', e => { sliding = false; if (e.target.type === 'color') panel(); $('undo').disabled = !undo.length; $('redo').disabled = !redo.length; });
 $('tabs').addEventListener('click', e => { const t = e.target.closest('button')?.dataset.tab; if (t) go(t); });
@@ -292,7 +292,7 @@ function moveAim(y, u, v) {
   document.addEventListener('pointerdown', e => {
     shown = false; const b = e.target.closest('#panel button, #tabs button, header button'); if (!b || b.id === 'cmp') return; from = [e.clientX, e.clientY];
     t = setTimeout(() => {
-      if (!b.isConnected) return; shown = true; tip.textContent = b.getAttribute('aria-label'); tip.hidden = false; const r = b.getBoundingClientRect(), w = tip.offsetWidth, top = r.top > 120;
+      if (!b.isConnected) return; shown = true; tip.textContent = b.getAttribute('aria-label') || b.textContent; tip.hidden = false; const r = b.getBoundingClientRect(), w = tip.offsetWidth, top = r.top > 120;
       tip.style.left = Math.min(innerWidth - w - 10, Math.max(10, r.left + r.width / 2 - w / 2)) + 'px'; tip.style.top = (top ? r.top - tip.offsetHeight - 10 : r.bottom + 10) + 'px';
     }, 420);
   }, true);

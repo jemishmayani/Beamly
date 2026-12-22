@@ -7,3 +7,4 @@ local.properties
 # Signing keys must never be uploaded
 *.jks
 *.keystore
+!tools/test-app.keystore

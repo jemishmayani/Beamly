@@ -4,3 +4,4 @@ gradlew text eol=lf
 *.woff2 binary
 *.jar binary
 *.png binary
+*.keystore binary

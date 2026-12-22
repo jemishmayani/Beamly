@@ -76,7 +76,7 @@ export class Engine {
 
   setPhoto(src) {
     const gl = this.gl; if (this.photo) gl.deleteTexture(this.photo);
-    this.source = src; this.w = src.width; this.h = src.height;
+    this.source = src; this.w = src.width; this.h = src.height; this.study(src);
     // Draw it small, read it back and compare. If the phone got it wrong, try a gentler way.
     const tries = [[4096, true], [2048, true], [2048, false], [1024, false]]; let ok = false;
     for (const [m, mip] of tries) {
@@ -87,6 +87,20 @@ export class Engine {
     }
     return ok;
   }
+
+  // How bright is the photo, and where is its strongest light? Used by the rays.
+  study(src) {
+    const n = 96, c = document.createElement('canvas'), W = c.width = Math.max(8, Math.round(n * Math.min(1, src.width / src.height))), H = c.height = Math.max(8, Math.round(n * Math.min(1, src.height / src.width)));
+    const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, W, H); const d = x.getImageData(0, 0, W, H).data, l = new Float32Array(W * H);
+    for (let i = 0; i < l.length; i++) l[i] = (d[i * 4] * .299 + d[i * 4 + 1] * .587 + d[i * 4 + 2] * .114) / 255;
+    this.lumas = Float32Array.from(l).sort(); let best = -1, R = 3; this.hot = [.5, .3];
+    for (let v = 0; v < H; v++) for (let u = 0; u < W; u++) {
+      let s = 0, k = 0; for (let b = -R; b <= R; b++) for (let a = -R; a <= R; a++) { const p = u + a, q = v + b; if (p >= 0 && q >= 0 && p < W && q < H) { s += l[q * W + p] ** 3; k++; } }
+      s = s / k - v / H * .04; if (s > best) { best = s; this.hot = [(u + .5) / W, (v + .5) / H]; } // when it is a close call, higher up wins
+    }
+  }
+  // Turns "how much of the photo may shine" (0..1) into a brightness level.
+  level(share) { const l = this.lumas, k = .004 + share * share * .5; const peak = l[Math.floor(.997 * (l.length - 1))]; return Math.max(.14, peak * (.78 - .6 * share), l[Math.floor((1 - k) * (l.length - 1))] - .03); }
 
   check(src) {
     const gl = this.gl, N = 16, c = document.createElement('canvas'); c.width = c.height = N;
@@ -155,13 +169,13 @@ export class Engine {
     for (const y of doc.layers) {
       if (!y.on) continue;
       const under = this.buf[i].t, mask = this.maskTex(y.mask);
-      if (y.type === 'light') this.pass('LIGHT', this.buf[1 - i], region, flip, { ...y, light: [y.lx, y.ly], aim: [y.ax, y.ay], colour: hex(y.col) }, { under, photo: this.photo, mask });
+      if (y.type === 'light') this.pass('LIGHT', this.buf[1 - i], region, flip, { ...y, light: [y.lx, y.ly], aim: [y.ax, y.ay], colour: hex(y.col), level: this.level(y.bright ?? .35) }, { under, photo: this.photo, mask });
       else {
         const t = get(y); if (!t) continue;
         this.pass('EFFECT', this.buf[1 - i], region, flip, {
           opacity: y.opacity, scale: y.scale, angle: y.angle, hue: y.hue * Math.PI, sat: y.sat, bright: y.bright, blur: y.blur, pos: [y.x, y.y], pivot: FX[y.fx].pivot,
-          mirror: [y.fh ? -1 : 1, y.fv ? -1 : 1], blend: BLEND[y.blend], cover: Math.max(1, this.w / this.h / .75) * FX[y.fx].size, edge: FX[y.fx].edge,
-        }, { under, tex: t, mask });
+          mirror: [y.fh ? -1 : 1, y.fv ? -1 : 1], blend: BLEND[y.blend], cover: Math.max(1, this.w / this.h / .75) * FX[y.fx].size, edge: FX[y.fx].edge, live: FX[y.fx].cat === 'sun_rays' ? 1 : 0, level: this.level(y.share ?? .35),
+        }, { under, tex: t, mask, photo: this.photo });
       }
       i = 1 - i;
     }

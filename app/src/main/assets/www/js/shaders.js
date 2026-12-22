@@ -17,6 +17,24 @@ float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32);
 float luma(vec3 c){ return dot(c, vec3(.299, .587, .114)); }
 `;
 
+// Rays that come out of the photo itself. From each point, look back towards the source and gather
+// only what is bright enough on the way. Dark parts give no light at all.
+const EMIT = `
+vec3 emitted(sampler2D pic, vec2 from, vec2 source, float level, float far, float softness){
+  vec2 k = vec2(size.x / size.y, 1.); float path = length((source - from) * k), sum = 0.; vec3 s = vec3(0.);
+  float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));   // even, fine-grained offset
+  float lod = log2(max(size.x, size.y) / 900.) + mix(.6, 2.6, softness);
+  for (int i = 0; i < 72; i++) {
+    float t = (float(i) + j) / 72.; t *= t;                                              // closer samples near the point
+    vec2 q = mix(from, source, t); if (q.x < 0. || q.y < 0. || q.x > 1. || q.y > 1.) continue;
+    vec3 c = textureLod(pic, q, lod).rgb;
+    float w = exp(-t * path / far) * 2. * sqrt(t) * path;
+    s += c * smoothstep(level - .05, level + .09, luma(c)) * w;
+  }
+  return s / 72.;
+}
+`;
+
 export const BASE = HEAD + `
 uniform sampler2D photo;
 uniform float exposure, contrast, highlights, shadows, warmth, tint, saturation, fade, vignette, grain, sharpen;
@@ -45,8 +63,9 @@ void main(){
   o = vec4(clamp(c, 0., 1.), 1.);
 }`;
 
-export const EFFECT = HEAD + `
-uniform sampler2D under, tex, mask;
+export const EFFECT = HEAD + EMIT + `
+uniform sampler2D under, tex, mask, photo;
+uniform float live, level; // live: sun rays, lit by the bright parts of the photo
 uniform float opacity, scale, angle, hue, sat, bright, blur, cover;
 uniform vec2 pos, pivot, mirror; // pos: the source in the photo. pivot: the same point in the effect.
 uniform ivec2 edge;       // across, down: 0 nothing, 1 repeat, 2 mirror, 3 carry the edge on, 4 repeat exactly
@@ -84,6 +103,7 @@ vec4 field(vec2 t){
 }
 void main(){
   vec3 b = texelFetch(under, ivec2(gl_FragCoord.xy), 0).rgb;
+  if (uv.x < 0. || uv.y < 0. || uv.x > 1. || uv.y > 1.) { o = vec4(b, 1.); return; }
   float asp = size.x / size.y, cs = cos(angle), sn = sin(angle);
   vec2 p = (uv - pos) * vec2(asp, 1.);
   p = vec2(p.x * cs + p.y * sn, -p.x * sn + p.y * cs) / (cover * scale);
@@ -93,6 +113,7 @@ void main(){
   float a = s.a; vec3 c = a > 0. ? s.rgb / a : vec3(0.);
   if (hue != 0.) c = clamp(turn(c, hue), 0., 1.);
   c = mix(vec3(luma(c)), c, sat);
+  if (live > .5) { vec3 e = emitted(photo, uv, pos, level, .42 * scale, .35); c *= 1. - exp(-e * 11.); c *= 1.5; }
   vec3 r;
   if (blend == 1) { c = clamp(1. - (1. - c) * bright, 0., 1.); r = b * c; }                       // multiply
   else {
@@ -106,11 +127,11 @@ void main(){
   o = vec4(mix(b, r, k * a), 1.);
 }`;
 
-export const LIGHT = HEAD + `
+export const LIGHT = HEAD + EMIT + `
 uniform sampler2D under, photo, mask;
 uniform vec2 light, aim;
 uniform vec3 colour;
-uniform float mode, opacity, volume, reach, spread, soft, haze, dust, behind, dim;
+uniform float mode, opacity, volume, reach, spread, soft, haze, dust, behind, dim, level;
 float noise(vec2 p){
   vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
   return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
@@ -118,17 +139,18 @@ float noise(vec2 p){
 float fbm(vec2 p){ float a = .5, s = 0.; for (int i = 0; i < 5; i++){ s += a * noise(p); p = p * 2.03 + 17.; a *= .5; } return s; }
 void main(){
   vec3 base = texelFetch(under, ivec2(gl_FragCoord.xy), 0).rgb;
+  if (uv.x < 0. || uv.y < 0. || uv.x > 1. || uv.y > 1.) { o = vec4(base, 1.); return; }
   vec2 k = vec2(size.x / size.y, 1.), p = uv * k, l = light * k, dir = normalize(aim * k - l + 1e-5);
   vec2 d = p - l;
   float dist = length(d), along = dot(d, dir), side = abs(dot(d, vec2(-dir.y, dir.x)));
   float ang = atan(dot(d, vec2(-dir.y, dir.x)), along);
-  float r = mix(.12, 1.8, reach), shape;                    // 1. the shape of the light
+  float r = mix(.12, 1.8, reach), shape; vec3 own = vec3(1.);                    // 1. the shape of the light
   if (mode < .5) {
     vec2 a = vec2(cos(ang), sin(ang));
     float streak = noise(a * 9. + 3.) * .6 + noise(a * 24. + 9.) * .4;
-    streak = mix(smoothstep(.35, .75, streak), .6, soft);
-    float wide = mix(.25, 3.3, spread);
-    shape = streak * exp(-dist / r) * (1. - smoothstep(wide * .6, wide, abs(ang))) + .5 * exp(-dist * 6. / r);
+    streak = mix(.55 + .75 * smoothstep(.3, .75, streak), 1., soft);   // fine shafts inside the light
+    float wide = mix(.25, 3.3, spread), aimed = spread > .97 ? 1. : 1. - smoothstep(wide * .6, wide, abs(ang));
+    vec3 e = emitted(photo, uv, light, level, r * .55, soft); shape = 1.; own = e * 9. * streak * aimed;
   } else if (mode < 1.5) {
     float w = .012 + max(along, 0.) * tan(mix(.04, .9, spread)), edge = mix(.12, .9, soft);
     shape = (1. - smoothstep(w * (1. - edge), w * (1. + edge * .6), side)) * smoothstep(-.01, .03, along)
@@ -136,7 +158,7 @@ void main(){
     shape += .8 * exp(-dist * 28.);
   } else shape = exp(-pow(dist / (r * mix(.25, 1., spread)), mix(1.7, .9, soft)) * 2.);
   float block = 1.;                                          // 2. dark parts of the photo block it
-  if (behind > 0.) {
+  if (behind > 0. && mode > .5) {
     float open = 0., sum = 0., w = 1., j = hash(uv * 917.);
     for (int i = 0; i < 48; i++) {
       vec2 q = mix(uv, light, (float(i) + j) / 48.);
@@ -151,8 +173,9 @@ void main(){
   vec2 f = fract(g) - .5 - .35 * vec2(hash(c + 3.) - .5, hash(c + 7.) - .5) * 2.;
   float mote = step(.72, h) * (1. - smoothstep(0., .02 + .13 * fract(h * 57.), length(f))) * fract(h * 91.);
   float v = shape * block * air * volume * 1.6;
-  vec3 beam = 1. - exp(-colour * (v + mote * dust * min(v * 3., 1.2)));
-  vec3 scene = clamp(base * (1. - dim * .75) * (1. + colour * v * .5), 0., 1.);
+  vec3 lamp = colour * own; float glow = v * luma(own);
+  vec3 beam = 1. - exp(-lamp * v - colour * mote * dust * min(glow * 3., 1.2));
+  vec3 scene = clamp(base * (1. - dim * .75) * (1. + colour * min(glow, 1.5) * .35), 0., 1.);
   vec3 lit = 1. - (1. - scene) * (1. - beam);
   o = vec4(mix(base, lit, opacity * texture(mask, uv).r), 1.);
 }`;
