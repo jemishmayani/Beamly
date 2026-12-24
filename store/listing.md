@@ -22,6 +22,7 @@ FULL CONTROL
 • Move, resize, rotate, recolour and blur each effect
 • Erase an effect from faces or anywhere else
 • Looks, colour adjustments, crop and rotate
+• Behind person: let rain, fog and light pass behind people
 • Undo and redo
 • Your last 8 edits are kept, so you can carry on later
 • Favourites and your own presets

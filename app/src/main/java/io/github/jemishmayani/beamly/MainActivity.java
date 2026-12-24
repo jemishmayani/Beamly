@@ -53,6 +53,8 @@ public class MainActivity extends Activity {
         TYPES.put("webp", "image/webp");
         TYPES.put("woff2", "font/woff2");
         TYPES.put("txt", "text/plain");
+        TYPES.put("wasm", "application/wasm");
+        TYPES.put("onnx", "application/octet-stream");
     }
 
     private WebView web;

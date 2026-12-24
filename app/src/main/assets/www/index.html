@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>Beamly</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; connect-src 'self' blob:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; connect-src 'self' blob:">
 <link rel="stylesheet" href="style.css">
 </head>
 <body data-screen="home">
@@ -30,12 +30,12 @@
     <div id="ring" hidden></div>
   </div>
   <header>
-    <button id="close" class="i" aria-label="Close photo"></button><button id="undo" class="i" aria-label="Undo"></button><button id="redo" class="i" aria-label="Redo"></button><i></i>
-    <button id="cmp" class="i" aria-label="Hold to see the original"></button><button id="save" class="i" aria-label="Save"></button>
+    <button id="close" class="o" aria-label="Close photo"></button><button id="undo" class="o" aria-label="Undo"></button><button id="redo" class="o" aria-label="Redo"></button><i></i>
+    <button id="cropper" class="o" aria-label="Crop and rotate"></button><button id="cmp" class="o" aria-label="Hold to see the original"></button><button id="save" class="o" aria-label="Save"></button>
   </header>
   <div id="note" role="status"></div>
   <div id="tip" role="tooltip" hidden></div>
-  <section id="bar" class="lens"><div id="panel"></div><nav id="tabs"></nav></section>
+  <section id="bar" class="lens"><div id="head"></div><div id="panel"></div><nav id="tabs"></nav></section>
 </main>
 
 <dialog id="dlg"></dialog>

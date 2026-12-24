@@ -1,4 +1,5 @@
-- Water drops now bend the photo behind them, like real drops on glass
-- Rain and snow have depth: fine and faint far away, large and soft up close
-- Rain and snow show better on bright skies
-- New mist blue app icon
+- Behind person: rain, fog, light and any other effect can pass behind the people in your photo. It works on your phone, without internet
+- New Layers screen: drag to reorder, change opacity, hide, edit or delete
+- Clearer buttons: each one has its own outline, with icons for back, edit, flip, duplicate, delete and crop
+- Every tool for an effect is now in one row, with no hidden menu
+- Fixed: the photo could stay slightly blurry after moving a slider

@@ -244,7 +244,7 @@ void glass(vec4 g, vec2 p, inout vec3 c){
   s = s * .50 + vec3(.066, .073, .082);
   float lit = max(dot(n, normalize(vec2(-.5, -.86))), 0.), back = max(dot(n, normalize(vec2(.5, .86))), 0.);
   float line = smoothstep(-2.2 * dpr, -.4 * dpr, d);
-  s += rim * rim * (lit * .20 + back * .09) + line * (.12 + lit * .60 + back * .26);
+  s += rim * rim * (lit * .20 + back * .09) + line * (.09 + lit * .22 + back * .08);
   s += .05 * smoothstep(g.w, -g.w, q.y);
   c = mix(c, s, 1. - smoothstep(-.5, .8, d));
 }

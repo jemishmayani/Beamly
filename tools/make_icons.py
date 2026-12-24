@@ -4,7 +4,7 @@ import re, sys, json, shutil
 SRC, WWW = sys.argv[1:3]
 MAP = dict(
  close='x', undo='undo-2', redo='redo-2', cmp='square-split-horizontal', save='download', share='share-2', photo='image-plus', sample='trees', info='info', done='check', back='chevron-left', plus='plus', bin='trash-2', eye='eye', hid='eye-off', up='arrow-up', edit='sliders-horizontal', reset='rotate-ccw', keep='pencil',
- angle='rotate-cw')
+ angle='rotate-cw', left='arrow-left', crop='crop', flip='flip-vertical-2', copy='copy', grip='grip-vertical', heart='heart')
 out = {}
 for k, n in MAP.items():
     s = open(f'{SRC}/icons/{n}.svg').read()

@@ -32,12 +32,17 @@ h1{font:600 clamp(48px,16vw,78px)/1 Unbounded,sans-serif;letter-spacing:-.03em;m
 #stage{position:absolute;inset:0;overflow:hidden;touch-action:none}
 #gl{position:absolute;inset:0;width:100%;height:100%;display:block}
 .lens{border-radius:28px;position:relative}
-header{position:absolute;top:calc(var(--t) + 4px);left:calc(var(--l) + 6px);right:calc(var(--r) + 6px);display:flex;pointer-events:none}
+header{position:absolute;top:calc(var(--t) + 8px);left:calc(var(--l) + 14px);right:calc(var(--r) + 14px);display:flex;gap:8px;pointer-events:none}
 header>i{flex:1}
-.i{width:48px;height:48px;display:grid;place-items:center;flex:none;pointer-events:auto;transition:opacity .2s}
-.i svg.ic{filter:drop-shadow(0 1px 3px #0009);stroke-width:1.7}
-header .i:disabled{opacity:0;pointer-events:none}
-#save{color:var(--hi)}
+/* A round button with a thin outline. Icons do something straight away. */
+.o{width:42px;height:42px;flex:none;border-radius:50%;border:1px solid #fff4;display:grid;place-items:center;color:var(--cream);position:relative;transition:opacity .2s,background .15s,border-color .15s}
+.o::after{content:"";position:absolute;inset:-5px}
+.o svg.ic{width:19px;height:19px;stroke-width:1.7}
+.o:active,.t:active{background:#fff3}
+.o[aria-pressed=true]{color:var(--sun);border-color:var(--sun)}.o[aria-pressed=true] svg{fill:currentColor}
+.o.go,#save{background:var(--sun);border-color:var(--sun);color:var(--brown)}
+header .o{pointer-events:auto;background:#10131655;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}header #save{background:var(--sun)}
+header .o:disabled{opacity:0;pointer-events:none}
 .dot{position:absolute;width:52px;height:52px;margin:-26px;touch-action:none;border-radius:50%}
 .dot::before{content:"";position:absolute;inset:12px;border-radius:50%;border:2px solid #fff;background:#fff3;box-shadow:inset 0 2px 3px #fff9,0 1px 6px #000a}
 #aim svg.ic{display:none;position:absolute;inset:0;margin:auto;width:17px;height:17px;stroke-width:2.4;filter:drop-shadow(0 1px 2px #000)}
@@ -45,7 +50,7 @@ header .i:disabled{opacity:0;pointer-events:none}
 #src::before{background:radial-gradient(circle at 35% 28%,#fff,var(--sun) 62%);inset:10px}
 .dot{transition:opacity .15s}.dot:active{opacity:.35}
 #ring{position:absolute;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 1px #0009;pointer-events:none;transform:translate(-50%,-50%)}
-#note{position:absolute;left:50%;top:calc(var(--t) + 62px);transform:translateX(-50%);background:#12181eb8;border:1px solid #fff3;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border-radius:20px;padding:8px 16px;font-size:15px;pointer-events:none;width:max-content;max-width:86%;text-align:center}
+#note{position:absolute;left:50%;top:calc(var(--t) + 64px);transform:translateX(-50%);background:#12181eb8;border:1px solid #fff3;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border-radius:20px;padding:8px 16px;font-size:15px;pointer-events:none;width:max-content;max-width:86%;text-align:center}
 #tip{position:fixed;z-index:5;background:#eef3f8f2;color:#121a22;font-weight:600;font-size:15px;border-radius:16px;padding:7px 14px;pointer-events:none;box-shadow:0 6px 20px #0008;white-space:nowrap}
 #note:empty{display:none}
 #crop{position:absolute;box-shadow:0 0 0 4000px #0009;border:1.5px solid #fff;touch-action:none}
@@ -54,25 +59,43 @@ header .i:disabled{opacity:0;pointer-events:none}
 #crop b::after{content:"";position:absolute;inset:14px;background:#fff;border-radius:50%;box-shadow:0 1px 5px #0008}
 #crop b[data-h^=n]{top:0}#crop b[data-h^=s]{top:100%}#crop b[data-h$=w]{left:0}#crop b[data-h$=e]{left:100%}
 
-/* One sheet of glass: one row of choices or one slider, and one bar of words. */
-#bar{position:absolute;left:calc(var(--l) + 10px);right:calc(var(--r) + 10px);bottom:calc(var(--b) + 10px);padding:12px 0 4px}
-#panel{height:104px;display:flex;flex-direction:column;justify-content:center;overflow:hidden}
-#tabs{height:50px;display:flex;justify-content:space-between;align-items:center;padding:0 8px}
-#tabs .now{color:var(--cream);font-size:15px}#tabs>i{width:58px}
-.row{display:flex;gap:9px;overflow-x:auto;padding:0 18px;scrollbar-width:none;flex:none;align-items:flex-start;-webkit-mask:linear-gradient(90deg,transparent,#000 18px calc(100% - 18px),transparent);mask:linear-gradient(90deg,transparent,#000 18px calc(100% - 18px),transparent)}
+/* One sheet of glass. Top: where you are, and what you can do to it. Middle: choices or a slider. Bottom: tools. */
+#bar{position:absolute;left:calc(var(--l) + 10px);right:calc(var(--r) + 10px);bottom:calc(var(--b) + 10px);padding:12px 0;min-height:200px;display:flex;flex-direction:column;gap:10px}
+#head{display:flex;align-items:center;gap:8px;padding:0 14px}
+#head span{flex:1;font-size:16px;font-weight:600;padding-left:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#panel{flex:1;display:flex;flex-direction:column;justify-content:center;gap:8px;overflow:hidden}
+#tabs.dock{display:flex;gap:6px;padding:0 12px}
+.row{display:flex;gap:8px;overflow-x:auto;padding:0 14px;scrollbar-width:none;flex:none;align-items:flex-start;-webkit-mask:linear-gradient(90deg,transparent,#000 14px calc(100% - 20px),transparent);mask:linear-gradient(90deg,transparent,#000 14px calc(100% - 20px),transparent)}
 .row::-webkit-scrollbar{display:none}
 .row>*{flex:none}
-.row[data-k=er],.row[data-k=mo],.row[data-k=sw]{justify-content:center;align-items:center}
-/* A tool is a word. The chosen one is simply brighter. */
-.t{min-width:44px;height:46px;display:inline-flex;align-items:center;justify-content:center;padding:0 6px;font-size:15px;white-space:nowrap;color:var(--dim)}
-.t[aria-pressed=true],.t[aria-selected=true]{color:#fff;font-weight:600}
-.t.hot{color:var(--sun);font-weight:600}
+.row[data-k=er],.row[data-k=mo],.row[data-k=sw],.row[data-k=pe]{justify-content:center;align-items:center;-webkit-mask:none;mask:none}
+.row[data-k=er] .t,.row[data-k=mo] .t,.row[data-k=pe] .t{flex:1}
+/* A tool is a word in its own outline. The chosen one is filled in. */
+.t{min-width:44px;height:42px;border-radius:21px;border:1px solid #fff4;display:inline-flex;align-items:center;justify-content:center;padding:0 15px;font-size:14.5px;white-space:nowrap;color:var(--cream);position:relative;transition:background .15s}
+.t[aria-pressed=true],.t[aria-selected=true]{background:#f4f6f8;border-color:#f4f6f8;color:var(--brown);font-weight:600}
+.t.on::after{content:"";position:absolute;right:7px;top:7px;width:5px;height:5px;border-radius:50%;background:var(--sun)}
 .card{width:84px;font-size:12.5px;line-height:1.2;color:var(--dim)}
-.card div{height:74px;border-radius:16px;overflow:hidden;position:relative;background-size:cover;background-position:center}
+.card div{height:74px;border-radius:16px;overflow:hidden;position:relative;background-size:cover;background-position:center;box-shadow:0 0 0 1px #fff3}
 .card img{width:100%;height:100%;object-fit:cover;display:block}
 .card span{display:block;margin-top:7px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .card[aria-pressed=true]{color:#fff}.card[aria-pressed=true] div::after{content:"";position:absolute;inset:0;border-radius:16px;box-shadow:inset 0 0 0 2px #fff}
-.card.off{opacity:.4}
+.row:has(.card){padding-top:1px;padding-bottom:1px}
+.empty,.wait{margin:0 22px;text-align:center;font-size:15px;color:var(--dim)}
+.wait{color:var(--cream)}.wait i{display:inline-block;width:15px;height:15px;margin-right:9px;vertical-align:-2px;border-radius:50%;border:2px solid #fff4;border-top-color:#fff;animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(1turn)}}
+/* Layers, front one on top. */
+.stack{display:flex;flex-direction:column;gap:8px;max-height:min(232px,34vh);overflow-y:auto;padding:1px 12px;scrollbar-width:none}.stack::-webkit-scrollbar{display:none}
+.lay{flex:none;height:66px;display:flex;align-items:center;gap:8px;padding:0 10px 0 0;border:1px solid #fff3;border-radius:18px;transition:transform .16s}
+.lay[aria-current=true]{border-color:#fff}
+.lay.held{transition:none;z-index:1;background:#3a424bf2;border-color:var(--sun);box-shadow:0 10px 26px #000a}
+.grip{width:34px;height:64px;display:grid;place-items:center;color:var(--dim);touch-action:none;flex:none;margin-right:-6px}
+.pic{width:46px;height:46px;border-radius:12px;overflow:hidden;position:relative;background-size:cover;background-position:center;flex:none}
+.pic img{width:100%;height:100%;object-fit:cover;display:block}
+.pic b{position:absolute;right:2px;bottom:2px;width:20px;height:20px;border-radius:50%;background:#0b0f13b0;display:grid;place-items:center}.pic svg.ic{width:13px;height:13px;stroke-width:2.2}
+.mid{flex:1;display:grid;grid-template-columns:1fr auto;align-items:center;font-size:14px;line-height:20px;column-gap:6px}
+.mid button{text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-height:26px}.mid output{color:var(--dim);font-size:13px;font-variant-numeric:tabular-nums}
+.mid input[type=range]{grid-column:1/-1;height:26px;touch-action:pan-y}.mid input[type=range]::-webkit-slider-thumb{width:18px;height:18px;margin-top:-7.5px}
+.lay .o{width:36px;height:36px}.lay .o svg.ic{width:17px;height:17px}.lay .o+.o{margin-left:-2px}
+.lay.off .pic img,.lay.off .mid{opacity:.4}
 #recent h2{font-size:15px;font-weight:600;margin:0 0 8px;color:var(--cream)}
 #recent>div{display:flex;gap:10px;overflow-x:auto;scrollbar-width:none;margin:0 -22px;padding:0 22px}#recent>div::-webkit-scrollbar{display:none}
 .past{position:relative;flex:none}
@@ -97,29 +120,24 @@ dialog::backdrop{background:#0006}
 dialog h2{font:600 21px/1.15 Unbounded,sans-serif;margin:0 0 10px;letter-spacing:-.02em}
 dialog p{margin:0 0 12px}
 dialog small{display:block;font-size:13px;color:var(--dim);overflow-wrap:anywhere;margin-bottom:12px}
-.pick{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;background:#0003;border-radius:24px;padding:4px;margin-bottom:12px;box-shadow:inset 0 1px 3px #0006}
-.pick button{min-height:46px;border-radius:20px;line-height:1.2;font-weight:600}
+.pick{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px;margin-bottom:10px}
+.pick button{min-height:54px;border-radius:20px;border:1px solid #fff4;line-height:1.2;font-weight:600}
 .pick button i{display:block;font:400 13px Figtree,sans-serif;color:var(--dim)}
-.pick button[aria-pressed=true]{background:linear-gradient(160deg,#fff6,#fff2);box-shadow:inset 0 1px 1px #fff9}
+.pick button[aria-pressed=true]{background:#f4f6f8;border-color:#f4f6f8;color:var(--brown)}.pick button[aria-pressed=true] i{color:#121a22b0}
 .acts{display:flex;gap:10px;justify-content:flex-end;align-items:center}
-.acts button{height:54px;min-width:54px;border-radius:27px;display:inline-flex;align-items:center;justify-content:center;gap:9px;padding:0 15px;background:#fff2;box-shadow:inset 0 1px 1px #fff6;font-weight:600}
-.acts .go{background:linear-gradient(150deg,var(--hi),var(--sun) 55%,var(--lo));color:var(--brown);flex:1;box-shadow:inset 0 1.5px 1px #fffb}
+.acts button{height:54px;min-width:54px;border-radius:27px;display:inline-flex;align-items:center;justify-content:center;gap:9px;padding:0 15px;border:1px solid #fff4;font-weight:600}
+.acts .go{background:var(--sun);border-color:var(--sun);color:var(--brown);flex:1}
 dialog progress{width:100%;height:10px;accent-color:var(--sun)}
 dialog img{display:block;max-width:100%;max-height:40vh;margin:0 auto 14px;border-radius:18px}
 
-#tabs .t{flex:0 1 auto;min-width:44px;padding:0 4px;font-size:clamp(13.5px,3.9vw,15px)}
-/* More: a plain list that rises from the bar. */
-dialog.sheet{margin:auto 10px calc(var(--b) + 10px);width:auto;max-width:none;padding:10px 12px;border-radius:28px}
-.list{display:grid;grid-template-columns:1fr 1fr}.list+.list{border-top:1px solid #fff2;margin-top:6px;padding-top:6px}
-.list button{height:48px;padding:0 12px;text-align:left;font-size:16px;display:flex;justify-content:space-between;align-items:center}
-.list i{font-style:normal;color:var(--sun);font-size:14px}
+#tabs.dock .t{flex:1 1 0;min-width:0;padding:0 2px;font-size:clamp(12.5px,3.6vw,14.5px)}
 .plain{display:block;height:46px;margin:0 auto 6px;color:var(--sun);font-weight:600}
 /* The crop shade covers the drawn glass, so these panels use page glass instead. */
 [data-tab=crop] .lens{background:linear-gradient(150deg,#fff4,#ffffff14 40%,#ffffff24),#18202a80;box-shadow:inset 0 1.5px 1px #fffa,inset 0 -1px 1px #fff5;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
 
 @media (orientation:landscape) and (min-width:640px){
-  #bar{left:auto;width:372px}header{right:calc(var(--r) + 390px)}dialog.sheet{margin-left:auto;width:372px}#note{left:calc((100% - 390px)/2)}
+  #bar{left:auto;width:372px}header{right:calc(var(--r) + 394px)}.stack{max-height:calc(100vh - 110px)}
   #sun{width:104vh;left:auto;right:-6vh;top:50%;transform:translateY(-50%)}#intro{bottom:auto;top:50%;transform:translateY(-50%);max-width:380px}
 }
-@media (max-width:340px){#tabs{padding:0 4px}#tabs .t{min-width:40px;padding:0 2px;font-size:13px}}
+@media (max-width:340px){.lay .o{width:32px;height:32px}.lay{gap:6px}header{gap:6px}.o{width:40px;height:40px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
