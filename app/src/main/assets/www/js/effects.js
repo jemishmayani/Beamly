@@ -727,7 +727,7 @@ export const EFFECTS = [
 "cat": "bokeh",
 "name": "City gold",
 "blend": "screen",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -737,8 +737,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
@@ -746,7 +746,7 @@ export const EFFECTS = [
 "cat": "bokeh",
 "name": "Festive",
 "blend": "screen",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -756,8 +756,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
@@ -765,7 +765,7 @@ export const EFFECTS = [
 "cat": "bokeh",
 "name": "Cool",
 "blend": "screen",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -775,8 +775,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
@@ -784,7 +784,7 @@ export const EFFECTS = [
 "cat": "bokeh",
 "name": "Rose",
 "blend": "screen",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -794,8 +794,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
@@ -803,7 +803,7 @@ export const EFFECTS = [
 "cat": "bokeh",
 "name": "Mono",
 "blend": "screen",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -813,8 +813,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
@@ -822,7 +822,7 @@ export const EFFECTS = [
 "cat": "bokeh",
 "name": "Neon",
 "blend": "screen",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -832,8 +832,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
@@ -841,7 +841,7 @@ export const EFFECTS = [
 "cat": "bokeh",
 "name": "Hexagon gold",
 "blend": "screen",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -851,8 +851,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
@@ -860,7 +860,7 @@ export const EFFECTS = [
 "cat": "bokeh",
 "name": "Hexagon cool",
 "blend": "screen",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -870,8 +870,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
@@ -879,7 +879,7 @@ export const EFFECTS = [
 "cat": "bokeh",
 "name": "Fairy lights",
 "blend": "screen",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -889,8 +889,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
@@ -898,7 +898,7 @@ export const EFFECTS = [
 "cat": "bokeh",
 "name": "Emerald",
 "blend": "screen",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -908,8 +908,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
@@ -1069,7 +1069,7 @@ export const EFFECTS = [
 "cat": "rain",
 "name": "Drizzle",
 "blend": "screen",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -1079,8 +1079,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
@@ -1088,7 +1088,7 @@ export const EFFECTS = [
 "cat": "rain",
 "name": "Steady",
 "blend": "screen",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -1098,8 +1098,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
@@ -1107,7 +1107,7 @@ export const EFFECTS = [
 "cat": "rain",
 "name": "Downpour",
 "blend": "screen",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -1117,8 +1117,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
@@ -1126,7 +1126,7 @@ export const EFFECTS = [
 "cat": "rain",
 "name": "Windy",
 "blend": "screen",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -1136,8 +1136,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
@@ -1145,7 +1145,7 @@ export const EFFECTS = [
 "cat": "rain",
 "name": "Storm",
 "blend": "screen",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -1155,8 +1155,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
@@ -1164,7 +1164,7 @@ export const EFFECTS = [
 "cat": "rain",
 "name": "Soft focus",
 "blend": "screen",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -1174,8 +1174,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
@@ -1183,7 +1183,7 @@ export const EFFECTS = [
 "cat": "rain",
 "name": "Light shower",
 "blend": "screen",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -1193,8 +1193,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
@@ -1202,7 +1202,7 @@ export const EFFECTS = [
 "cat": "rain",
 "name": "Monsoon",
 "blend": "screen",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -1212,8 +1212,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
@@ -1221,7 +1221,7 @@ export const EFFECTS = [
 "cat": "rain",
 "name": "Sideways",
 "blend": "screen",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -1231,8 +1231,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
@@ -1240,7 +1240,7 @@ export const EFFECTS = [
 "cat": "rain",
 "name": "Fine mist",
 "blend": "screen",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -1250,8 +1250,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
@@ -1259,7 +1259,7 @@ export const EFFECTS = [
 "cat": "snow",
 "name": "Flurry",
 "blend": "screen",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -1269,8 +1269,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
@@ -1278,7 +1278,7 @@ export const EFFECTS = [
 "cat": "snow",
 "name": "Steady",
 "blend": "screen",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -1288,8 +1288,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
@@ -1297,7 +1297,7 @@ export const EFFECTS = [
 "cat": "snow",
 "name": "Heavy",
 "blend": "screen",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -1307,8 +1307,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
@@ -1316,7 +1316,7 @@ export const EFFECTS = [
 "cat": "snow",
 "name": "Large flakes",
 "blend": "screen",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -1326,8 +1326,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
@@ -1335,7 +1335,7 @@ export const EFFECTS = [
 "cat": "snow",
 "name": "Blowing",
 "blend": "screen",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -1345,8 +1345,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
@@ -1354,7 +1354,7 @@ export const EFFECTS = [
 "cat": "snow",
 "name": "Dreamy",
 "blend": "screen",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -1364,8 +1364,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
@@ -1373,7 +1373,7 @@ export const EFFECTS = [
 "cat": "snow",
 "name": "Blizzard",
 "blend": "screen",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -1383,8 +1383,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
@@ -1392,7 +1392,7 @@ export const EFFECTS = [
 "cat": "snow",
 "name": "Powder",
 "blend": "screen",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -1402,8 +1402,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
@@ -1411,7 +1411,7 @@ export const EFFECTS = [
 "cat": "snow",
 "name": "Golden hour",
 "blend": "screen",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -1421,8 +1421,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
@@ -1430,7 +1430,7 @@ export const EFFECTS = [
 "cat": "snow",
 "name": "Blue night",
 "blend": "screen",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -1440,8 +1440,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
@@ -1449,18 +1449,18 @@ export const EFFECTS = [
 "cat": "fog",
 "name": "Ground mist",
 "blend": "screen",
-"size": 1,
+"size": 1.8,
 "at": [
 0.5,
 0.92
 ],
 "pivot": [
 0.5,
-0.92
+0.5389
 ],
 "edge": [
-2,
-2
+4,
+3
 ]
 },
 {
@@ -1468,7 +1468,7 @@ export const EFFECTS = [
 "cat": "fog",
 "name": "Rolling",
 "blend": "screen",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -1478,8 +1478,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-2,
-2
+4,
+4
 ]
 },
 {
@@ -1487,7 +1487,7 @@ export const EFFECTS = [
 "cat": "fog",
 "name": "Dense",
 "blend": "screen",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -1497,8 +1497,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-2,
-2
+4,
+4
 ]
 },
 {
@@ -1506,7 +1506,7 @@ export const EFFECTS = [
 "cat": "fog",
 "name": "Wisps",
 "blend": "screen",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -1516,8 +1516,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-2,
-2
+4,
+4
 ]
 },
 {
@@ -1525,18 +1525,18 @@ export const EFFECTS = [
 "cat": "fog",
 "name": "Valley",
 "blend": "screen",
-"size": 1,
+"size": 1.6,
 "at": [
 0.5,
 0.58
 ],
 "pivot": [
 0.5,
-0.58
+0.55
 ],
 "edge": [
-2,
-2
+4,
+3
 ]
 },
 {
@@ -1544,7 +1544,7 @@ export const EFFECTS = [
 "cat": "fog",
 "name": "Warm haze",
 "blend": "screen",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -1554,8 +1554,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-2,
-2
+4,
+4
 ]
 },
 {
@@ -1563,18 +1563,18 @@ export const EFFECTS = [
 "cat": "fog",
 "name": "Low cloud",
 "blend": "screen",
-"size": 1,
+"size": 1.6,
 "at": [
 0.5,
 0.08
 ],
 "pivot": [
 0.5,
-0.08
+0.2375
 ],
 "edge": [
-2,
-2
+4,
+3
 ]
 },
 {
@@ -1582,18 +1582,18 @@ export const EFFECTS = [
 "cat": "fog",
 "name": "Side drift",
 "blend": "screen",
-"size": 1,
+"size": 1.6,
 "at": [
 0.08,
 0.5
 ],
 "pivot": [
-0.08,
+0.2375,
 0.5
 ],
 "edge": [
-2,
-2
+3,
+4
 ]
 },
 {
@@ -1601,7 +1601,7 @@ export const EFFECTS = [
 "cat": "fog",
 "name": "Fog frame",
 "blend": "screen",
-"size": 1,
+"size": 1.6,
 "at": [
 0.5,
 0.5
@@ -1611,8 +1611,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-2,
-2
+3,
+3
 ]
 },
 {
@@ -1620,18 +1620,18 @@ export const EFFECTS = [
 "cat": "fog",
 "name": "Blue hour",
 "blend": "screen",
-"size": 1,
+"size": 1.8,
 "at": [
 0.5,
 0.92
 ],
 "pivot": [
 0.5,
-0.92
+0.5389
 ],
 "edge": [
-2,
-2
+4,
+3
 ]
 },
 {
@@ -1905,7 +1905,7 @@ export const EFFECTS = [
 "cat": "stars",
 "name": "Clear night",
 "blend": "screen",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -1915,8 +1915,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
@@ -1924,7 +1924,7 @@ export const EFFECTS = [
 "cat": "stars",
 "name": "Dense field",
 "blend": "screen",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -1934,8 +1934,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
@@ -1943,7 +1943,7 @@ export const EFFECTS = [
 "cat": "stars",
 "name": "Milky way",
 "blend": "screen",
-"size": 1,
+"size": 1.7,
 "at": [
 0.5,
 0.5
@@ -1953,8 +1953,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+5,
+5
 ]
 },
 {
@@ -1962,7 +1962,7 @@ export const EFFECTS = [
 "cat": "stars",
 "name": "Purple galaxy",
 "blend": "screen",
-"size": 1,
+"size": 1.7,
 "at": [
 0.5,
 0.5
@@ -1972,8 +1972,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+5,
+5
 ]
 },
 {
@@ -1981,18 +1981,18 @@ export const EFFECTS = [
 "cat": "stars",
 "name": "Star trails",
 "blend": "screen",
-"size": 1,
+"size": 1.7,
 "at": [
-0.6846,
-0.6386
+0.5401,
+0.5851
 ],
 "pivot": [
-0.6846,
-0.6386
+0.5236,
+0.5501
 ],
 "edge": [
-1,
-1
+5,
+5
 ]
 },
 {
@@ -2000,18 +2000,18 @@ export const EFFECTS = [
 "cat": "stars",
 "name": "Long trails",
 "blend": "screen",
-"size": 1,
+"size": 1.7,
 "at": [
-0.6931,
-0.3183
+0.4544,
+0.288
 ],
 "pivot": [
-0.6931,
-0.3183
+0.4732,
+0.3753
 ],
 "edge": [
-1,
-1
+5,
+5
 ]
 },
 {
@@ -2019,7 +2019,7 @@ export const EFFECTS = [
 "cat": "stars",
 "name": "Few stars",
 "blend": "screen",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -2029,8 +2029,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
@@ -2038,7 +2038,7 @@ export const EFFECTS = [
 "cat": "stars",
 "name": "Warm galaxy",
 "blend": "screen",
-"size": 1,
+"size": 1.7,
 "at": [
 0.5,
 0.5
@@ -2048,8 +2048,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+5,
+5
 ]
 },
 {
@@ -2171,7 +2171,7 @@ export const EFFECTS = [
 "cat": "underwater",
 "name": "Pool",
 "blend": "screen",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -2181,8 +2181,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
@@ -2190,7 +2190,7 @@ export const EFFECTS = [
 "cat": "underwater",
 "name": "Deep blue",
 "blend": "screen",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -2200,8 +2200,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
@@ -2209,7 +2209,7 @@ export const EFFECTS = [
 "cat": "underwater",
 "name": "Tropical",
 "blend": "screen",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -2219,8 +2219,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
@@ -2228,7 +2228,7 @@ export const EFFECTS = [
 "cat": "underwater",
 "name": "Slow ripple",
 "blend": "screen",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -2238,8 +2238,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
@@ -2247,7 +2247,7 @@ export const EFFECTS = [
 "cat": "underwater",
 "name": "Fine ripple",
 "blend": "screen",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -2257,8 +2257,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
@@ -2266,7 +2266,7 @@ export const EFFECTS = [
 "cat": "underwater",
 "name": "Sunlit",
 "blend": "screen",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -2276,8 +2276,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
@@ -2285,7 +2285,7 @@ export const EFFECTS = [
 "cat": "falling",
 "name": "Autumn mix",
 "blend": "normal",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -2295,8 +2295,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
@@ -2304,7 +2304,7 @@ export const EFFECTS = [
 "cat": "falling",
 "name": "Golden leaves",
 "blend": "normal",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -2314,8 +2314,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
@@ -2323,7 +2323,7 @@ export const EFFECTS = [
 "cat": "falling",
 "name": "Green leaves",
 "blend": "normal",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -2333,8 +2333,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
@@ -2342,7 +2342,7 @@ export const EFFECTS = [
 "cat": "falling",
 "name": "Cherry blossom",
 "blend": "normal",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -2352,8 +2352,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
@@ -2361,7 +2361,7 @@ export const EFFECTS = [
 "cat": "falling",
 "name": "Rose petals",
 "blend": "normal",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -2371,8 +2371,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
@@ -2380,7 +2380,7 @@ export const EFFECTS = [
 "cat": "falling",
 "name": "Confetti party",
 "blend": "normal",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -2390,8 +2390,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
@@ -2399,7 +2399,7 @@ export const EFFECTS = [
 "cat": "falling",
 "name": "Confetti gold",
 "blend": "normal",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -2409,8 +2409,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
@@ -2418,7 +2418,7 @@ export const EFFECTS = [
 "cat": "falling",
 "name": "Confetti pastel",
 "blend": "normal",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -2428,8 +2428,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
@@ -2437,7 +2437,7 @@ export const EFFECTS = [
 "cat": "smoke",
 "name": "White",
 "blend": "screen",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -2447,8 +2447,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-2,
-2
+4,
+4
 ]
 },
 {
@@ -2456,18 +2456,18 @@ export const EFFECTS = [
 "cat": "smoke",
 "name": "Rising",
 "blend": "screen",
-"size": 1,
+"size": 1.6,
 "at": [
 0.5,
 0.95
 ],
 "pivot": [
 0.5,
-0.95
+0.7812
 ],
 "edge": [
-2,
-2
+3,
+3
 ]
 },
 {
@@ -2475,18 +2475,18 @@ export const EFFECTS = [
 "cat": "smoke",
 "name": "Ground",
 "blend": "screen",
-"size": 1,
+"size": 1.8,
 "at": [
 0.5,
 0.92
 ],
 "pivot": [
 0.5,
-0.92
+0.5389
 ],
 "edge": [
-2,
-2
+4,
+3
 ]
 },
 {
@@ -2494,7 +2494,7 @@ export const EFFECTS = [
 "cat": "smoke",
 "name": "Red",
 "blend": "screen",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -2504,8 +2504,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-2,
-2
+4,
+4
 ]
 },
 {
@@ -2513,7 +2513,7 @@ export const EFFECTS = [
 "cat": "smoke",
 "name": "Blue",
 "blend": "screen",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -2523,8 +2523,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-2,
-2
+4,
+4
 ]
 },
 {
@@ -2532,7 +2532,7 @@ export const EFFECTS = [
 "cat": "smoke",
 "name": "Duotone",
 "blend": "screen",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -2542,8 +2542,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-2,
-2
+4,
+4
 ]
 },
 {
@@ -2551,7 +2551,7 @@ export const EFFECTS = [
 "cat": "smoke",
 "name": "Side smoke",
 "blend": "screen",
-"size": 1,
+"size": 1.6,
 "at": [
 0.5,
 0.5
@@ -2561,8 +2561,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-2,
-2
+3,
+4
 ]
 },
 {
@@ -2570,18 +2570,18 @@ export const EFFECTS = [
 "cat": "smoke",
 "name": "Violet",
 "blend": "screen",
-"size": 1,
+"size": 1.8,
 "at": [
 0.5,
 0.92
 ],
 "pivot": [
 0.5,
-0.92
+0.5389
 ],
 "edge": [
-2,
-2
+4,
+3
 ]
 },
 {
@@ -2589,18 +2589,18 @@ export const EFFECTS = [
 "cat": "embers",
 "name": "Campfire",
 "blend": "screen",
-"size": 1,
+"size": 1.8,
 "at": [
 0.5,
 0.95
 ],
 "pivot": [
 0.5,
-0.95
+0.5556
 ],
 "edge": [
-1,
-2
+4,
+3
 ]
 },
 {
@@ -2608,18 +2608,18 @@ export const EFFECTS = [
 "cat": "embers",
 "name": "Bonfire",
 "blend": "screen",
-"size": 1,
+"size": 1.8,
 "at": [
 0.5,
 0.95
 ],
 "pivot": [
 0.5,
-0.95
+0.5556
 ],
 "edge": [
-1,
-2
+4,
+3
 ]
 },
 {
@@ -2627,18 +2627,18 @@ export const EFFECTS = [
 "cat": "embers",
 "name": "Sparks",
 "blend": "screen",
-"size": 1,
+"size": 1.8,
 "at": [
 0.5,
 0.95
 ],
 "pivot": [
 0.5,
-0.95
+0.5556
 ],
 "edge": [
-1,
-2
+4,
+3
 ]
 },
 {
@@ -2646,18 +2646,18 @@ export const EFFECTS = [
 "cat": "embers",
 "name": "Drifting",
 "blend": "screen",
-"size": 1,
+"size": 1.8,
 "at": [
 0.5,
 0.95
 ],
 "pivot": [
 0.5,
-0.95
+0.5556
 ],
 "edge": [
-1,
-2
+4,
+3
 ]
 },
 {
@@ -2665,18 +2665,18 @@ export const EFFECTS = [
 "cat": "embers",
 "name": "Forge",
 "blend": "screen",
-"size": 1,
+"size": 1.8,
 "at": [
 0.5,
 0.95
 ],
 "pivot": [
 0.5,
-0.95
+0.5556
 ],
 "edge": [
-1,
-2
+4,
+3
 ]
 },
 {
@@ -2684,18 +2684,18 @@ export const EFFECTS = [
 "cat": "embers",
 "name": "Blue magic",
 "blend": "screen",
-"size": 1,
+"size": 1.8,
 "at": [
 0.5,
 0.95
 ],
 "pivot": [
 0.5,
-0.95
+0.5556
 ],
 "edge": [
-1,
-2
+4,
+3
 ]
 },
 {
@@ -2703,18 +2703,18 @@ export const EFFECTS = [
 "cat": "embers",
 "name": "Fireflies",
 "blend": "screen",
-"size": 1,
+"size": 1.8,
 "at": [
 0.5,
 0.95
 ],
 "pivot": [
 0.5,
-0.95
+0.5556
 ],
 "edge": [
-1,
-2
+4,
+3
 ]
 },
 {
@@ -2722,18 +2722,18 @@ export const EFFECTS = [
 "cat": "embers",
 "name": "Golden dust",
 "blend": "screen",
-"size": 1,
+"size": 1.8,
 "at": [
 0.5,
 0.95
 ],
 "pivot": [
 0.5,
-0.95
+0.5556
 ],
 "edge": [
-1,
-2
+4,
+3
 ]
 },
 {
@@ -2779,7 +2779,7 @@ export const EFFECTS = [
 "cat": "shadows",
 "name": "Palm",
 "blend": "multiply",
-"size": 1,
+"size": 1.7,
 "at": [
 0.5,
 0.5
@@ -2789,8 +2789,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+5,
+5
 ]
 },
 {
@@ -2798,7 +2798,7 @@ export const EFFECTS = [
 "cat": "shadows",
 "name": "Leaves",
 "blend": "multiply",
-"size": 1,
+"size": 1.7,
 "at": [
 0.5,
 0.5
@@ -2808,8 +2808,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+5,
+5
 ]
 },
 {
@@ -2817,7 +2817,7 @@ export const EFFECTS = [
 "cat": "shadows",
 "name": "Branch",
 "blend": "multiply",
-"size": 1,
+"size": 1.7,
 "at": [
 0.5,
 0.5
@@ -2827,8 +2827,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+5,
+5
 ]
 },
 {
@@ -2836,7 +2836,7 @@ export const EFFECTS = [
 "cat": "shadows",
 "name": "Canopy",
 "blend": "multiply",
-"size": 1,
+"size": 1.7,
 "at": [
 0.5,
 0.5
@@ -2846,8 +2846,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+5,
+5
 ]
 },
 {
@@ -2893,7 +2893,7 @@ export const EFFECTS = [
 "cat": "film_dust",
 "name": "Fine dust",
 "blend": "screen",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -2903,8 +2903,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
@@ -2912,7 +2912,7 @@ export const EFFECTS = [
 "cat": "film_dust",
 "name": "Heavy dust",
 "blend": "screen",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -2922,8 +2922,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
@@ -2931,7 +2931,7 @@ export const EFFECTS = [
 "cat": "film_dust",
 "name": "Scratches",
 "blend": "screen",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -2941,8 +2941,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
@@ -2950,7 +2950,7 @@ export const EFFECTS = [
 "cat": "film_dust",
 "name": "Fibres",
 "blend": "screen",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -2960,8 +2960,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
@@ -2969,7 +2969,7 @@ export const EFFECTS = [
 "cat": "film_dust",
 "name": "Aged",
 "blend": "screen",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -2979,8 +2979,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
@@ -2988,7 +2988,7 @@ export const EFFECTS = [
 "cat": "film_dust",
 "name": "Sparkle gold",
 "blend": "screen",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -2998,8 +2998,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
@@ -3007,7 +3007,7 @@ export const EFFECTS = [
 "cat": "film_dust",
 "name": "Stained",
 "blend": "screen",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -3017,8 +3017,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
@@ -3026,7 +3026,7 @@ export const EFFECTS = [
 "cat": "film_dust",
 "name": "Old reel",
 "blend": "screen",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -3036,8 +3036,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
@@ -3045,7 +3045,7 @@ export const EFFECTS = [
 "cat": "film_dust",
 "name": "Sparkle white",
 "blend": "screen",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -3055,8 +3055,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
@@ -3064,7 +3064,7 @@ export const EFFECTS = [
 "cat": "film_dust",
 "name": "Light wear",
 "blend": "screen",
-"size": 1,
+"size": 1.0,
 "at": [
 0.5,
 0.5
@@ -3074,8 +3074,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 }
 ];

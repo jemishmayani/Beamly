@@ -70,11 +70,11 @@ uniform float wet;        // 1: water. Red and green say which way a drop bends 
 uniform float live, level; // live: sun rays, lit by the bright parts of the photo
 uniform float opacity, scale, angle, hue, sat, bright, blur, cover, adapt;
 uniform vec2 pos, pivot, mirror; // pos: the source in the photo. pivot: the same point in the effect.
-uniform ivec2 edge;       // across, down: 0 nothing, 1 repeat, 2 mirror, 3 carry the edge on, 4 repeat exactly
+uniform ivec2 edge;       // across, down: 0 nothing, 3 carry the edge on, 4 repeat exactly, 5 always covers the photo
 uniform int blend;
 vec3 turn(vec3 c, float a){ const vec3 k = vec3(.57735); return c * cos(a) + cross(k, c) * sin(a) + k * dot(k, c) * (1. - cos(a)); }
 vec4 pick(vec2 t, vec2 gx, vec2 gy, float far){
-  if (far > 0.) return textureLod(tex, t, 3. + log2(1. + far * 60.));
+  if (far > 0.) return textureLod(tex, t, max(log2(1. + far * 120.), log2(max(length(gx), length(gy)) * float(textureSize(tex, 0).y) + 1e-6)));
   if (blur <= .001) return textureGrad(tex, t, gx, gy);
   float r = blur * blur * .12, lod = max(0., log2(r * float(textureSize(tex, 0).y) * .38));
   vec4 s = textureLod(tex, t, lod) * 1.5; float w = 1.5;
@@ -84,24 +84,12 @@ vec4 pick(vec2 t, vec2 gx, vec2 gy, float far){
   }
   return s / w;
 }
-// Repeats the picture without a seam: just past a border, its mirror image melts into the next copy.
-// x = main position, y = mirrored position, z = how much of the mirror to use.
-vec3 along(float u, int mode){
-  if (mode == 4) return vec3(fract(u), 0., 0.);
-  if (mode != 1 || (u >= 0. && u <= 1.)) return vec3(u, u, 0.);
-  float f = fract(u); return vec3(f, 1. - f, 1. - smoothstep(0., .24, u > 1. ? f : 1. - f));
-}
+// What there is at any point, also past the picture's own border. Nothing is ever mirrored, so its direction never changes.
 vec4 field(vec2 t){
-  vec2 gx = dFdx(t), gy = dFdy(t), out2 = max(max(-t, t - 1.), 0.);
-  if (edge.x == 0 && (out2.x > 0. || out2.y > 0.)) return vec4(0., 0., 0., 1.);
-  if (edge.x == 3) return pick(clamp(t, .02, .98), gx, gy, max(out2.x, out2.y));
-  vec3 a = along(t.x, edge.x), b = along(t.y, edge.y);
-  vec4 s = vec4(0.);
-  float w = (1. - a.z) * (1. - b.z); if (w > .002) s += w * pick(vec2(a.x, b.x), gx, gy, 0.);
-  w = a.z * (1. - b.z); if (w > .002) s += w * pick(vec2(a.y, b.x), gx, gy, 0.);
-  w = (1. - a.z) * b.z; if (w > .002) s += w * pick(vec2(a.x, b.y), gx, gy, 0.);
-  w = a.z * b.z; if (w > .002) s += w * pick(vec2(a.y, b.y), gx, gy, 0.);
-  return s;
+  vec2 gx = dFdx(t), gy = dFdy(t), past = max(max(-t, t - 1.), 0.);
+  if (edge.x == 0 && (past.x > 0. || past.y > 0.)) return vec4(0., 0., 0., 1.);
+  float far = max(edge.x == 3 ? past.x : 0., edge.y == 3 ? past.y : 0.);
+  return pick(vec2(edge.x == 4 ? fract(t.x) : clamp(t.x, .004, .996), edge.y == 4 ? fract(t.y) : clamp(t.y, .004, .996)), gx, gy, far);
 }
 void main(){
   vec3 b = texelFetch(under, ivec2(gl_FragCoord.xy), 0).rgb;

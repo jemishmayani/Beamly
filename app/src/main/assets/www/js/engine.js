@@ -125,7 +125,8 @@ export class Engine {
     const blob = await r.blob(), o = { premultiplyAlpha: 'premultiply', colorSpaceConversion: 'none' };
     if (!full || this.max < 4096) Object.assign(o, { resizeWidth: 1536, resizeHeight: 2048, resizeQuality: 'high' });
     const img = await createImageBitmap(blob, o), gl = this.gl;
-    const t = this.texture(gl.MIRRORED_REPEAT, true);
+    const E = FX[id].edge, wrap = k => E[k] === 4 ? gl.REPEAT : gl.CLAMP_TO_EDGE, t = this.texture(0, true);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap(0)); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap(1));
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); // same as the bitmap, so nothing is converted twice
     gl.texStorage2D(gl.TEXTURE_2D, levels(img.width, img.height), gl.RGBA8, img.width, img.height);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, img); gl.generateMipmap(gl.TEXTURE_2D); img.close();
@@ -164,6 +165,17 @@ export class Engine {
   }
 
   // Runs every layer over one region. Leaves the result in this.buf[returned index].
+  // Galaxies, star trails and leaf shadows are one single structure. They grow just enough to cover the photo wherever they are moved.
+  grown(y) {
+    const f = FX[y.fx]; if (f.edge[0] !== 5) return y.scale;
+    const a = this.w / this.h, c = Math.max(1, a / .75) * f.size, cs = Math.cos(y.angle), sn = Math.sin(y.angle); let n = 0;
+    for (const u of [0, 1]) for (const v of [0, 1]) {
+      const x = (u - y.x) * a, z = v - y.y, p = [(x * cs + z * sn) * (y.fh ? -1 : 1) / .75 / c, (-x * sn + z * cs) * (y.fv ? -1 : 1) / c];
+      p.forEach((d, i) => n = Math.max(n, d > 0 ? d / (.995 - f.pivot[i]) : -d / (f.pivot[i] - .005)));
+    }
+    return Math.max(y.scale, n);
+  }
+
   // A small picture of everything below layer n, for the water drops to bend.
   behind(doc, n, get) {
     const gl = this.gl, big = [this.buf, this.bw, this.bh], k = 720 / Math.max(this.w, this.h);
@@ -182,7 +194,7 @@ export class Engine {
       else {
         const t = get(y); if (!t) continue; const wet = FX[y.fx].cat === 'water_drops', scene = !wet ? this.white : small ? this.photo : this.behind(doc, n, get);
         this.pass('EFFECT', this.buf[1 - i], region, flip, {
-          wet: wet ? 1 : 0, steps, adapt: y.adapt ?? .7, opacity: y.opacity, scale: y.scale, angle: y.angle, hue: y.hue * Math.PI, sat: y.sat, bright: y.bright, blur: y.blur, pos: [y.x, y.y], pivot: FX[y.fx].pivot,
+          wet: wet ? 1 : 0, steps, adapt: y.adapt ?? .7, opacity: y.opacity, scale: this.grown(y), angle: y.angle, hue: y.hue * Math.PI, sat: y.sat, bright: y.bright, blur: y.blur, pos: [y.x, y.y], pivot: FX[y.fx].pivot,
           mirror: [y.fh ? -1 : 1, y.fv ? -1 : 1], blend: BLEND[y.blend], cover: Math.max(1, this.w / this.h / .75) * FX[y.fx].size, edge: FX[y.fx].edge, live: FX[y.fx].cat === 'sun_rays' ? 1 : 0, level: this.level(y.share ?? .35),
         }, { under, tex: t, mask, photo: this.photo, scene });
       }

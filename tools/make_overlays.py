@@ -25,6 +25,20 @@ cv2.setNumThreads(1)
 EXTEND = dict(light_volume=1.7, sun_rays=2.3, lens_flares=1.7, lightning=1.7, aurora=1.7, glass_prism=1.7)
 E = 1.0
 
+# What an effect does past its own border, so that nothing ever turns the wrong way when it is moved, shrunk or rotated.
+# There is no mirroring anywhere. (how much larger than the photo it is drawn, across, down):
+#   4 repeats exactly: whatever leaves on one side comes back in on the other, with the same direction
+#   3 carries on: drawn on past the photo until it is even, such as solid mist below the ground line
+#   5 never runs out: one single structure drawn past the photo. The app keeps it large enough to cover everything
+TILE, BAND, SIDE, ROUND, WHOLE = (1.0, 4, 4), (1.6, 4, 3), (1.6, 3, 4), (1.6, 3, 3), (1.7, 5, 5)
+GROUND = (1.8, 4, 3, .35)              # the fourth number moves the frame down, for effects that rise from the ground
+RULE = {"rain": TILE, "snow": TILE, "bokeh": TILE, "falling": TILE, "film_dust": TILE, "underwater": TILE, "stars": TILE, "fog": TILE, "smoke": TILE, "embers": GROUND,
+        "fog/ground_mist": GROUND, "fog/blue_hour": GROUND, "fog/valley": BAND, "fog/low_cloud": BAND, "smoke/ground": GROUND, "smoke/violet": GROUND,
+        "fog/side_drift": SIDE, "smoke/side_smoke": SIDE, "fog/fog_frame": ROUND, "smoke/rising": ROUND,
+        "stars/milky_way": WHOLE, "stars/purple_galaxy": WHOLE, "stars/warm_galaxy": WHOLE, "stars/star_trails": WHOLE, "stars/long_trails": WHOLE,
+        "shadows/palm": WHOLE, "shadows/leaves": WHOLE, "shadows/branch": WHOLE, "shadows/canopy": WHOLE}
+JOIN, WX, WY, OY = False, False, False, 0.0     # set for each effect: follows a rule, repeats across, repeats down
+
 # The point an effect turns and grows around, as a fraction of the photo: the lamp, the sun, the ground.
 # Effects that place their source by chance report it themselves. Anything else uses the middle.
 ANCHOR = {"fog/ground_mist": (.5, .92), "fog/blue_hour": (.5, .92), "fog/valley": (.5, .58), "fog/low_cloud": (.5, .08), "fog/side_drift": (.08, .5),
@@ -36,7 +50,7 @@ def set_frame(e):
     global E, xx, yy
     E = e
     gy, gx = np.mgrid[0:H, 0:W].astype(np.float32)
-    xx, yy = (gx - W / 2) * e + W / 2, (gy - H / 2) * e + H / 2
+    xx, yy = (gx - W / 2) * e + W / 2, (gy - H / 2) * e + H / 2 + OY * H
 
 
 def border_fade():
@@ -48,14 +62,18 @@ def border_fade():
 
 # ---------- drawing kernels ----------
 @njit(fastmath=True, cache=True)
-def _caps(buf, P):
+def _caps(buf, P, wx, wy):
     """Additive soft discs, polygons and tapered streaks with exact antialiasing."""
     h, w = buf.shape[:2]
     for k in range(P.shape[0]):
         x0, y0, x1, y1, r, soft, rim, fade, sides, rot, cr, cg, cb = P[k]
         pad = r + soft + 1
-        xa, xb = max(0, int(min(x0, x1) - pad)), min(w, int(max(x0, x1) + pad) + 1)
-        ya, yb = max(0, int(min(y0, y1) - pad)), min(h, int(max(y0, y1) + pad) + 1)
+        xa, xb = int(np.floor(min(x0, x1) - pad)), int(max(x0, x1) + pad) + 1
+        ya, yb = int(np.floor(min(y0, y1) - pad)), int(max(y0, y1) + pad) + 1
+        if not wx:
+            xa, xb = max(0, xa), min(w, xb)
+        if not wy:
+            ya, yb = max(0, ya), min(h, yb)
         ex, ey = x1 - x0, y1 - y0
         L = ex * ex + ey * ey
         for y in range(ya, yb):
@@ -79,19 +97,25 @@ def _caps(buf, P):
                 v = q * q * (3 - 2 * q) * f
                 if rim > 0:
                     v *= 1 - rim + rim * min(1.0, d / r) ** 6
-                buf[y, x, 0] += v * cr; buf[y, x, 1] += v * cg; buf[y, x, 2] += v * cb
+                j, i = y % h, x % w
+                buf[j, i, 0] += v * cr; buf[j, i, 1] += v * cg; buf[j, i, 2] += v * cb
 
 
 @njit(fastmath=True, cache=True)
-def _stamps(buf, X, Y, sg, C):
+def _stamps(buf, X, Y, sg, C, wx, wy):
     h, w = buf.shape[:2]
     for k in range(X.shape[0]):
         s = sg[k]; R = 3 * s
-        for y in range(max(0, int(Y[k] - R)), min(h, int(Y[k] + R) + 2)):
-            for x in range(max(0, int(X[k] - R)), min(w, int(X[k] + R) + 2)):
+        xa, xb, ya, yb = int(np.floor(X[k] - R)), int(X[k] + R) + 2, int(np.floor(Y[k] - R)), int(Y[k] + R) + 2
+        if not wx:
+            xa, xb = max(0, xa), min(w, xb)
+        if not wy:
+            ya, yb = max(0, ya), min(h, yb)
+        for y in range(ya, yb):
+            for x in range(xa, xb):
                 v = np.exp(-((x - X[k]) ** 2 + (y - Y[k]) ** 2) / (2 * s * s))
                 for c in range(3):
-                    buf[y, x, c] += v * C[k, c]
+                    buf[y % h, x % w, c] += v * C[k, c]
 
 
 @njit(fastmath=True, cache=True)
@@ -150,15 +174,15 @@ def _lenses(nx, ny, sh, al, P):
 def _photons(gx, gy, out):
     """Light bent by a water surface, landing on the frame."""
     h, w = out.shape
-    for y in range(-200, h + 200):
-        for x in range(-200, w + 200):
-            j, i = min(h - 1, max(0, y)), min(w - 1, max(0, x))
-            px, py = x + gx[j, i], y + gy[j, i]
+    for y in range(h):
+        for x in range(w):
+            px, py = x + gx[y, x], y + gy[y, x]
             a, b = int(np.floor(px)), int(np.floor(py))
-            if 0 <= a < w - 1 and 0 <= b < h - 1:
-                fx, fy = px - a, py - b
-                out[b, a] += (1 - fx) * (1 - fy); out[b, a + 1] += fx * (1 - fy)
-                out[b + 1, a] += (1 - fx) * fy; out[b + 1, a + 1] += fx * fy
+            fx, fy = px - a, py - b
+            a, b = a % w, b % h
+            c, d = (a + 1) % w, (b + 1) % h
+            out[b, a] += (1 - fx) * (1 - fy); out[b, c] += fx * (1 - fy)
+            out[d, a] += (1 - fx) * fy; out[d, c] += fx * fy
 
 
 @njit(fastmath=True, cache=True)
@@ -199,10 +223,10 @@ def up(a):
 def caps(buf, x0, y0, x1, y1, r, soft, col, rim=0, fade=0, sides=0, rot=0):
     n = len(x0)
     f = lambda v: np.broadcast_to(np.asarray(v, np.float64), n)
-    X, Y = (lambda v: ((f(v) - W / 2) / E + W / 2) * S), (lambda v: ((f(v) - H / 2) / E + H / 2) * S)
+    X, Y = (lambda v: ((f(v) - W / 2) / E + W / 2) * S), (lambda v: ((f(v) - H / 2 - OY * H) / E + H / 2) * S)
     P = np.stack([X(x0), Y(y0), X(x1), Y(y1), f(r) * S / E, np.maximum(f(soft) * S / E, .7),
                   f(rim), f(fade), f(sides), f(rot)], 1)
-    _caps(buf, np.concatenate([P, np.broadcast_to(col, (n, 3))], 1).astype(np.float64))
+    _caps(buf, np.concatenate([P, np.broadcast_to(col, (n, 3))], 1).astype(np.float64), WX, WY)
 
 
 def discs(buf, x, y, r, soft, col, **k):
@@ -211,27 +235,53 @@ def discs(buf, x, y, r, soft, col, **k):
 
 def path(buf, x, y, sigma, col):
     """Smooth line of constant brightness through the given points."""
-    x, y, s = ((np.asarray(x) - W / 2) / E + W / 2) * S, ((np.asarray(y) - H / 2) / E + H / 2) * S, max(.6, sigma * S / E)
+    x, y, s = ((np.asarray(x) - W / 2) / E + W / 2) * S, ((np.asarray(y) - H / 2 - OY * H) / E + H / 2) * S, max(.6, sigma * S / E)
     L = np.concatenate([[0], np.cumsum(np.hypot(np.diff(x), np.diff(y)))])
     n = int(L[-1] / (s * .5)) + 2
     q = np.linspace(0, L[-1], n)
     C = np.broadcast_to(np.asarray(col, np.float64) * .2, (n, 3))
-    _stamps(buf, np.interp(q, L, x), np.interp(q, L, y), np.full(n, s), np.ascontiguousarray(C))
+    _stamps(buf, np.interp(q, L, x), np.interp(q, L, y), np.full(n, s), np.ascontiguousarray(C), WX, WY)
+
+
+def around(a, p):
+    """The picture with a margin of p: the other side where it repeats, its own edge where it doesn't."""
+    rest = ((0, 0),) * (a.ndim - 2)
+    a = np.pad(a, ((0, 0), (p, p)) + rest, "wrap" if WX else "edge")
+    return np.pad(a, ((p, p), (0, 0)) + rest, "wrap" if WY else "edge")
 
 
 def blur(a, s):
+    if JOIN:
+        p = int(4 * s / E) + 8
+        return soften(around(a, p), s)[p:-p, p:-p]
+    return soften(a, s)
+
+
+def soften(a, s):
     s = s / E
     k = max(1, int(s / 6))
     if k == 1:
         return cv2.GaussianBlur(a, (0, 0), s)
-    small = cv2.resize(a, (W // k, H // k), interpolation=cv2.INTER_AREA)
-    return cv2.resize(cv2.GaussianBlur(small, (0, 0), s / k), (W, H), interpolation=cv2.INTER_CUBIC)
+    h, w = a.shape[:2]
+    small = cv2.resize(a, (w // k, h // k), interpolation=cv2.INTER_AREA)
+    return cv2.resize(cv2.GaussianBlur(small, (0, 0), s / k), (w, h), interpolation=cv2.INTER_CUBIC)
 
 
 def noise(r, cells, octaves=6, stretch=1.0, gain=0.5):
     out, amp = np.zeros((H, W), np.float32), 1.0
     for o in range(octaves):
         n = cells * 2 ** o
+        if JOIN:                                # as many cells per photo as ever, closing up on themselves where the effect repeats
+            nx, ny = max(2, round(n * E)), max(2, round(n * E * H / W * stretch))
+            g = around(r.random((ny, nx)).astype(np.float32), 3) if WX and WY else r.random((ny + 6, nx + 6)).astype(np.float32)
+            if WX and not WY:
+                g[:, :3], g[:, -3:] = g[:, nx:nx + 3], g[:, 3:6]
+            if WY and not WX:
+                g[:3], g[-3:] = g[ny:ny + 3], g[3:6]
+            mx, my = (np.arange(W) + .5) / W * nx + 2.5, (np.arange(H) + .5) / H * ny + 2.5
+            out += np.float32(amp) * cv2.remap(g, *np.meshgrid(mx.astype(np.float32), my.astype(np.float32)), cv2.INTER_CUBIC)
+            amp *= gain
+            continue
         g = r.random((int(n * H / W * stretch) + 4, n + 4)).astype(np.float32)
         out += np.float32(amp) * cv2.resize(g, (W, H), interpolation=cv2.INTER_CUBIC)
         amp *= gain
@@ -247,6 +297,11 @@ def line_noise(r, n, cells, octaves=3):
 
 def warp(a, r, amount):
     dx, dy = noise(r, 3, 4) - .5, noise(r, 3, 4) - .5
+    if JOIN:
+        gy, gx = np.mgrid[0:H, 0:W].astype(np.float32)
+        x, y = gx + dx * np.float32(amount / E), gy + dy * np.float32(amount / E)
+        x, y = x % W if WX else np.clip(x, 0, W - 1), y % H if WY else np.clip(y, 0, H - 1)
+        return cv2.remap(a, x, y, cv2.INTER_LINEAR, borderMode=cv2.BORDER_WRAP)
     return cv2.remap(a, xx + dx * np.float32(amount), yy + dy * np.float32(amount), cv2.INTER_LINEAR,
                      borderMode=cv2.BORDER_REFLECT)
 
@@ -269,11 +324,34 @@ def write(cat, i, name, im8, blend, ext="jpg"):
                 default_opacity=.8, width=FW, height=FH)
 
 
+def rule_edge(name, cat):
+    return tuple((RULE.get(f"{cat}/{name}") or RULE.get(cat))[1:3])
+
+
+def even_out(a, across, down):
+    """Where an effect carries on past its border, its last strip melts into a plain glow, so carrying it on never draws lines."""
+    for axis, mode in ((0, down), (1, across)):
+        if mode != 3:
+            continue
+        n = a.shape[axis] // 9
+        t = np.linspace(0, 1, n, dtype=np.float32)
+        t = t * t * (3 - 2 * t)
+        b = a if axis == 0 else a.transpose(1, 0, 2)
+        for v in (b, b[::-1]):
+            row = v[-n // 3:].mean(0, keepdims=True)
+            k = row.shape[1]
+            row = cv2.GaussianBlur(np.tile(row, (1, 3, 1)) if (WX if axis == 0 else WY) else np.pad(row, ((0, 0), (k, k), (0, 0)), "edge"), (0, 0), sigmaX=k * .04, sigmaY=.01)
+            row = row.reshape(1, 3 * k, 3)[:, k:2 * k]
+            v[-n:] = v[-n:] * (1 - t[:, None, None]) + row * t[:, None, None]
+
+
 def finish(cat, i, name, soft=None, sharp=None, gain=1.0, tone=True, blend="screen"):
     if soft is not None:
         full = up(np.ascontiguousarray(soft, np.float32))
         sharp = full if sharp is None else cv2.add(sharp, full, dst=sharp)
-    if E > 1:
+    if JOIN and rule_edge(name, cat) != (4, 4):
+        even_out(sharp, *rule_edge(name, cat))
+    if E > 1 and not JOIN:
         sharp *= up(border_fade())[..., None].clip(0, 1)
     return write(cat, i, name, _to8(sharp, gain, tone, i + 1), blend)
 
@@ -311,11 +389,11 @@ def rain(r, i, name, n, deg, length, soft=1):
     buf, mod = canvas(), noise(r, 3, 3)
     # far to near: a fine grey veil, thin threads, clear streaks, then a few long ones out of focus
     for share, ln, rad, br, sf in [(3.2, 30, .42, .20, .6), (1.4, 64, .55, .34, .7), (.42, 160, 1.05, .56, 1.1), (.075, 360, 2.3, .44, 3.6), (.014, 720, 6, .24, 13)]:
-        k = int(n * share)
+        k = int(n * share * .58)
         a = np.radians(deg + r.normal(0, 1.2, k))
         l = ln * length * r.uniform(.6, 1.4, k)
-        x, y = r.uniform(-.3 * W, 1.3 * W, k), r.uniform(-300, H, k)
-        m = mod[np.clip(y, 0, H - 1).astype(int), np.clip(x, 0, W - 1).astype(int)]
+        x, y = r.uniform(0, W, k), r.uniform(0, H, k)
+        m = mod[y.astype(int), x.astype(int)]
         b = br * r.uniform(.4, 1.4, k) * (.32 + .95 * m)           # gusts: thicker here, thinner there
         caps(buf, x, y, x + np.sin(a) * l, y + np.cos(a) * l, rad * r.uniform(.7, 1.3, k) * soft ** .5, sf * soft,
              b[:, None] * rgb("e6eef7"), fade=.9)
@@ -341,11 +419,11 @@ def fog(r, i, name, c, kind):
     n = blur(warp(noise(r, 2, 6, 2.6, .45), r, 240), 14) * .85 + noise(r, 5, 6, 3) * .15
     x, y = xx / W, yy / H
     a = {"ground": lambda: smooth(y + (n - .5) * .5, .5, 1.05) * .92,
-         "rolling": lambda: smooth(n, .15, 1.0) * (.3 + .6 * smooth(y, .1, .8)),
+         "rolling": lambda: smooth(n, .15, 1.0) * (.6 - .3 * np.cos((y - .12) * 2 * np.pi)),
          "dense": lambda: .42 + .48 * smooth(n, .1, .9),
          "wisps": lambda: smooth(n, .4, 1.05) * .75,
          "valley": lambda: np.exp(-((y - .58 + (n - .5) * .22) / .15) ** 2) * (.45 + .5 * n),
-         "haze": lambda: .18 + .4 * n * (1 - .5 * y),
+         "haze": lambda: .18 + .3 * n,
          "top": lambda: smooth(1 - y + (n - .5) * .5, .5, 1.05) * .88,
          "side": lambda: smooth(1 - x + (n - .5) * .6, .4, 1.1) * .85,
          "frame": lambda: smooth(np.hypot((x - .5) * 1.7, (y - .5) * 1.5) + (n - .5) * .5, .5, 1.05) * .85}[kind]()
@@ -355,7 +433,7 @@ def fog(r, i, name, c, kind):
 def bokeh(r, i, name, cols, sides=0, scale=1.0):
     buf, cols = canvas(), pal(cols)
     for n, lo, hi, br, sf in [(34, 110, 230, .15, 7), (60, 45, 110, .27, 3), (80, 14, 45, .5, 1.5)]:
-        x, y = r.uniform(0, W, n), np.clip(r.normal(.55, .3, n), -.05, 1.05) * H
+        x, y = r.uniform(0, W, n), r.normal(.55, .3, n) % 1 * H
         c = cols[r.integers(len(cols), size=n)] * (br * r.uniform(.4, 1.2, n))[:, None]
         discs(buf, x, y, r.uniform(lo, hi, n) * scale, sf, c, rim=.35, sides=sides, rot=r.uniform(0, 1))
     return dict(sharp=buf, gain=1.5)
@@ -457,30 +535,32 @@ def smoke(r, i, name, cols, kind="fill"):
     n = warp(noise(r, 2, 7, 1.2, .52), r, 560)
     cols, x, y = pal(cols), xx / W, yy / H
     if kind == "column":
-        cx = .5 + (line_noise(r, H, 3) - .5)[:, None] * .5 * (1 - y)
-        a = np.exp(-((x - cx) / (.05 + .30 * (1 - y))) ** 2) * n ** 1.3 * 1.2 * smooth(y, 0, .25)
+        cx = .5 + (line_noise(r, H, 3) - .5)[:, None] * .5 * np.maximum(0, 1 - y)
+        a = np.exp(-((x - cx) / np.maximum(.05, .05 + .30 * (1 - y))) ** 2) * n ** 1.3 * 1.2 * smooth(y, 0, .25)
     elif kind == "ground":
         a = smooth(y + (n - .5) * .8, .4, 1.35) * (.3 + .8 * n)
     elif kind == "sides":
         a = smooth(np.abs(x - .5) * 2 + (n - .5) * .8, .4, 1.4) * (.25 + .85 * n)
     else:
         a = smooth(n, .2, 1.4) * 1.15
-    m = smooth(x * .6 + y * .4 + (noise(r, 2, 3) - .5) * .6, .25, .75)[..., None]
+    m = smooth(noise(r, 2, 3), .3, .7)[..., None]
     return dict(soft=a[..., None] * (cols[0] * (1 - m) + cols[-1] * m), gain=1.35)
 
 
 def embers(r, i, name, n, cols, streak=0, glow=1.0):
     buf, cols = canvas(), pal(cols)
     for share, rad, br, sf in [(1, 1.6, 1.3, 1), (.35, 3.4, 1.4, 1.8), (.05, 12, .5, 10)]:
-        k = int(n * share)
+        k = int(n * share * E)
         y = H * (1 - r.random(k) ** 1.5 * 1.05)
-        x, heat = r.uniform(0, W, k), r.random(k)
+        y = np.r_[y, H * r.uniform(1, .5 + OY + E / 2, int(k * (OY + E / 2 - .5) * 1.6 / E))]      # just as thick below the photo
+        k = len(y)
+        x, heat = W * r.uniform(.5 - E / 2, .5 + E / 2, k), r.random(k)
         c = (cols[0] * heat[:, None] + cols[-1] * (1 - heat[:, None])) * (br * r.uniform(.4, 1.2, k))[:, None]
         a, l = np.radians(-80 + r.normal(0, 26, k)), rad * (3 + streak * r.random(k))
         q = rad * r.uniform(.5, 1.3, k)
         caps(buf, x, y, x + np.cos(a) * l, y + np.sin(a) * l, q, sf, c, fade=.75)
         discs(buf, x, y, q, q * 11, c * .13 * glow)
-    base = np.exp(-(1 - yy / H) / .16) * (.3 + .5 * noise(r, 2, 4)) * .55 * glow
+    base = np.exp(-np.maximum(0, 1 - yy / H) / .16) * (.3 + .5 * noise(r, 2, 4)) * .55 * glow
     return dict(sharp=buf, soft=base[..., None] * cols[-1], gain=1.3)
 
 
@@ -490,10 +570,10 @@ def stars(r, i, name, n, band=0.0, trails=0.0, tint="8fa8ff c79bff"):
     d = ((xx - W / 2) * np.cos(a) + (yy - H / 2) * np.sin(a)) / W
     nz = noise(r, 3, 7, 1, .58)
     way = np.exp(-(d / .2) ** 2) * (.35 + .65 * nz) * (1 - .75 * np.exp(-((d + (nz - .5) * .2) / .045) ** 2) * noise(r, 4, 5))
-    k = n * (4 if band else 1)
-    x, y, p = r.uniform(0, W, k), r.uniform(0, H, k), r.random(k)
+    k = int(n * (4 if band else 1) * E * E)
+    x, y, p = W * r.uniform(.5 - E / 2, .5 + E / 2, k), H * r.uniform(.5 - E / 2, .5 + E / 2, k), r.random(k)
     if band:
-        keep = p < .2 + .8 * way[y.astype(int), x.astype(int)]
+        keep = p < .2 + .8 * way[(((y - H / 2) / E + H / 2).astype(int)).clip(0, H - 1), (((x - W / 2) / E + W / 2).astype(int)).clip(0, W - 1)]
         x, y = x[keep], y[keep]
     k = len(x)
     mag = .10 + .9 * r.random(k) ** 7
@@ -558,20 +638,19 @@ def lightning(r, i, name, bolts, c, branch=.05, rough=.20):
 def underwater(r, i, name, c, cells, k, rays=0.3):
     out = np.ones((FH, FW), np.float32) * 0
     for _ in range(2):
-        h = blur(noise(r, cells, 2, 1.25, .35), 10)
+        h = around(blur(noise(r, cells, 2, 1.25, .35), 10), 4)
         gx, gy = cv2.Sobel(h, cv2.CV_32F, 1, 0, scale=.125), cv2.Sobel(h, cv2.CV_32F, 0, 1, scale=.125)
         f = k / (np.std(cv2.Sobel(gx, cv2.CV_32F, 1, 0, scale=.125)) + 1e-9)
-        for g in (gx, gy):                  # keep the frame edge free of border lines
-            g[:, :12], g[:, -12:] = g[:, 12:13], g[:, -13:-12]
-            g[:12], g[-12:] = g[12:13], g[-13:-12]
+        gx, gy = gx[4:-4, 4:-4], gy[4:-4, 4:-4]
         den = np.zeros((FH, FW), np.float32)
         _photons(up(-gx * f) * S, up(-gy * f) * S, den)
-        out += np.clip(cv2.GaussianBlur(den, (0, 0), 1.1 * S) - .55, 0, 5) * .26
+        out += np.clip(cv2.GaussianBlur(around(den, 16), (0, 0), 1.1 * S)[16:-16, 16:-16] - .55, 0, 5) * .26
     y = yy / H
-    img = up((.35 + .65 * noise(r, 2, 3)) * (1.1 - .6 * y))
+    img = up((.35 + .65 * noise(r, 2, 3)) * (.8 + .24 * np.cos(y * 2 * np.pi)))
     out *= img
-    s = np.interp((xx / W + y * .25).ravel(), np.linspace(0, 1.3, 2000), line_noise(r, 2000, 12, 3)).reshape(H, W)
-    shaft = blur((smooth(s, .45, 1) * np.exp(-y * 1.9) * rays).astype(np.float32), 12)
+    s = np.interp(xx[0] / W * 36, np.arange(36), np.convolve(np.pad(r.random(36), 1, 'wrap'), [.25, .5, .25], 'valid'), period=36)[None]
+    s = (s - s.min()) / np.ptp(s)
+    shaft = blur((smooth(s, .45, 1) * (.5 + .5 * np.cos(y * 2 * np.pi)) ** 1.4 * rays).astype(np.float32), 12)
     return dict(sharp=out[..., None] * rgb(c), soft=(shaft + .02)[..., None] * rgb(c), gain=1.3)
 
 
@@ -611,7 +690,8 @@ def leaf(l, w, a, x, y, bend=0.0):
 
 def shadows(r, i, name, kind, soft, strength=.62, warm="fff1dc"):
     m = np.zeros((H, W), np.uint8)          # 255 = in shade
-    fill = lambda p: cv2.fillPoly(m, [np.round(p * 16).astype(np.int32)], 255, cv2.LINE_AA, 4)
+    at = lambda p: (np.asarray(p, float) - [W / 2, H / 2]) / E + [W / 2, H / 2]          # photo units to this larger picture
+    fill = lambda p: cv2.fillPoly(m, [np.round(at(p) * 16).astype(np.int32)], 255, cv2.LINE_AA, 4)
     u, v = xx / W + (yy / H) * .35, yy / H - (xx / W) * .2
     if kind == "blinds":
         m = ((smooth(np.abs((v * 15) % 1 - .5), .20, .24)) * 255).astype(np.uint8)
@@ -625,7 +705,8 @@ def shadows(r, i, name, kind, soft, strength=.62, warm="fff1dc"):
         q = (xx / W + yy / H) % 1             # repeats exactly in both directions
         m = 255 - sum((np.abs(q - p) < w) for p, w in zip((.24, .5, .80), (.07, .02, .045))).astype(np.uint8) * 255
     elif kind == "palm":
-        for x0, y0, a in [(-.15, .02, .15), (-.1, .30, .55), (1.12, .10, 2.35), (-.12, .72, -.25), (1.1, .95, 3.6)]:
+        for x0, y0, a in [(-.15, .02, .15), (-.1, .30, .55), (1.12, .10, 2.35), (-.12, .72, -.25), (1.1, .95, 3.6),
+                         (.45, -.42, 1.4), (-.45, 1.2, -.5), (1.5, .5, 2.9), (.5, 1.42, -1.3), (-.5, -.1, .4), (1.45, 1.3, 3.9)]:   # these are only seen once it is moved
             x0, y0, a = x0 * W, y0 * H, a + r.normal(0, .08)
             for t in np.linspace(.06, 1, 30):
                 L = 1500
@@ -634,11 +715,17 @@ def shadows(r, i, name, kind, soft, strength=.62, warm="fff1dc"):
                     fill(leaf(430 * np.sin(np.pi * (t * .85 + .12)) + 40, 13, aa + sgn * (1.05 - .5 * t), x, y, sgn * .1))
     else:                                   # leaves, branch, canopy
         n = {"leaves": 9, "branch": 5, "canopy": 34}[kind]
-        for _ in range(n):
-            x, y, a = r.uniform(-.1, 1.1) * W, r.uniform(-.1, 1.1 if kind == "canopy" else .7) * H, r.uniform(0, 6.28)
+        top = 1.1 if kind == "canopy" else .7
+        spots = [(r.uniform(-.1, 1.1), r.uniform(-.1, top)) for _ in range(n)]
+        while len(spots) < n * 2.6:             # and more of them outside the photo, seen once it is moved
+            x, y = r.uniform(-.4, 1.4), r.uniform(-.4, 1.4)
+            if not (-.1 < x < 1.1 and -.1 < y < 1.1):
+                spots.append((x, y))
+        for x, y in spots:
+            x, y, a = x * W, y * H, r.uniform(0, 6.28)
             for _ in range(26):
                 nx, ny = x + np.cos(a) * 70, y + np.sin(a) * 70
-                cv2.line(m, (int(x), int(y)), (int(nx), int(ny)), 255, 9 if kind == "branch" else 6, cv2.LINE_AA)
+                cv2.line(m, *[tuple(int(v) for v in at(q)) for q in ((x, y), (nx, ny))], 255, 5 if kind == "branch" else 4, cv2.LINE_AA)
                 for sgn in (-1, 1):
                     if r.random() < .8:
                         L = r.uniform(110, 230)
@@ -690,13 +777,14 @@ def falling(r, i, name, kind, cols, n):
             c = cols[r.integers(len(cols))] * r.uniform(.85, 1.1)
             al = cv2.GaussianBlur(k, (0, 0), bl * S).astype(np.float32) / 255 * (.85 if depth == 2 else 1)
             x, y = int(r.uniform(0, FW)) - R, int(r.uniform(0, FH)) - R
-            xa, ya, xb, yb = max(0, x), max(0, y), min(FW, x + 2 * R), min(FH, y + 2 * R)
-            if xa >= xb or ya >= yb:
-                continue
-            o = (slice(ya - y, yb - y), slice(xa - x, xb - x)); z = (slice(ya, yb), slice(xa, xb))
-            A = al[o]
-            prem[z] = prem[z] * (1 - A[..., None]) + np.clip(sh[o][..., None] * c, 0, 1) * A[..., None]
-            alpha[z] = alpha[z] * (1 - A) + A
+            for X, Y in ((x + a * FW, y + b * FH) for a in (-1, 0, 1) for b in (-1, 0, 1)):     # a leaf leaving on one side comes in on the other
+                xa, ya, xb, yb = max(0, X), max(0, Y), min(FW, X + 2 * R), min(FH, Y + 2 * R)
+                if xa >= xb or ya >= yb:
+                    continue
+                o = (slice(ya - Y, yb - Y), slice(xa - X, xb - X)); z = (slice(ya, yb), slice(xa, xb))
+                A = al[o]
+                prem[z] = prem[z] * (1 - A[..., None]) + np.clip(sh[o][..., None] * c, 0, 1) * A[..., None]
+                alpha[z] = alpha[z] * (1 - A) + A
     col = prem / np.maximum(alpha, 1e-3)[..., None]
     return dict(png=(np.dstack([col[..., ::-1], alpha]).clip(0, 1) * 255 + .5).astype(np.uint8))
 
@@ -760,7 +848,11 @@ def job(t):
     fn, i, name, args = t
     cat = fn.__name__
     r = np.random.default_rng([SEED, zlib.crc32(cat.encode()), i])
-    set_frame(EXTEND.get(cat, 1.0))
+    global JOIN, WX, WY, OY
+    rule = RULE.get(f"{cat}/{name}") or RULE.get(cat)
+    JOIN, WX, WY = bool(rule), bool(rule and rule[1] == 4), bool(rule and rule[2] == 4)
+    OY = rule[3] if rule and len(rule) > 3 else 0.0
+    set_frame(rule[0] if rule else EXTEND.get(cat, 1.0))
     k = fn(r, i, name, *args)
     anchor = k.pop("anchor", None) or ANCHOR.get(f"{cat}/{name}") or ANCHOR.get(cat) or (.5, .5)
     lens = k.pop("lens", None)
@@ -769,6 +861,8 @@ def job(t):
         os.makedirs(os.path.join(OUT, "lens_maps"), exist_ok=True)
         out["lens"] = f"lens_maps/{name}.png"
         cv2.imwrite(os.path.join(OUT, out["lens"]), lens, [cv2.IMWRITE_PNG_COMPRESSION, 2])
+    if rule:
+        out["extend"], out["edge"], out["down"] = rule[0], list(rule[1:3]), OY
     out["anchor"] = [round(float(v), 4) for v in anchor]
     print(out["file"], flush=True)
     return out

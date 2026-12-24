@@ -1,4 +1,3 @@
-- Behind person now checks that there really is a person, so cups and other objects aren't picked by mistake
-- It lights up the person it found, so you can see right away if something was missed
-- Tap the eye to see the protected area again, including your own Erase and Bring back
-- For pets and other subjects, it asks first and lets you use them anyway
+- Rain, snow, fog, embers and other effects keep their direction everywhere, however you move, shrink or turn them
+- 92 effects used to mirror themselves past their edge. All of them are redrawn or extended, and nothing is mirrored any more
+- Star trails, galaxies and leaf shadows always cover the whole photo
