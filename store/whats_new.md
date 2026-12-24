@@ -1,5 +1,2 @@
-- Beams of light look real now: soft sides, gentle shafts, and a pool of light where they land
-- The second dot sets exactly where the beam lands
-- Darkening the photo keeps windows, lamps and sky glowing
-- Fixed: straight seam lines inside beams and glows on some phones
-- Switching between lights keeps both dots where you put them
+- Beamly now tells you when a new version is out, and downloads it for you
+- Check any time from About on the home screen

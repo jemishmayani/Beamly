@@ -5,6 +5,7 @@ import { ICONS } from './icons.js';
 import * as device from './device.js';
 import * as drafts from './drafts.js';
 import { findPerson } from './person.js';
+import * as update from './update.js';
 
 const $ = i => document.getElementById(i), el = $('stage');
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -474,7 +475,25 @@ function start(c, id = 'e' + Date.now()) {
 }
 $('open').onclick = () => $('file').click(); $('file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) opening(f); };
 $('sample').onclick = () => start(samplePhoto());
-$('about').onclick = () => dialog('<h2>About Beamly</h2><p>Beamly works entirely on your phone. It has no internet access, no ads and no accounts, and it never collects or uploads your photos.</p><p>It opens only the photos you choose. Saved copies go to the Beamly album in your gallery, without location details.</p><p>Your last 8 edits are kept inside the app so you can carry on later. Remove them from the home screen at any time.</p><p>Every effect in Beamly was made for this app. The fonts are Unbounded and Figtree, used under the SIL Open Font License. Icons are by Lucide. Behind person uses the MODNet model (Apache 2.0) and ONNX Runtime (MIT).</p><small>' + esc(`Graphics: ${eng?.info.gpu || 'none'}. Last photo: ${eng?.info.photo || 'none'}. ${decoded}`) + '</small>' + OK, (b, d) => d.close());
+$('about').onclick = () => dialog('<h2>About Beamly</h2><p>Beamly works entirely on your phone. It has no ads and no accounts, and it never collects or uploads your photos.' + (update.can ? ' It goes online for one thing only: to ask GitHub if there is a newer version.' : ' It has no internet access.') + '</p><p>It opens only the photos you choose. Saved copies go to the Beamly album in your gallery, without location details.</p><p>Your last 8 edits are kept inside the app so you can carry on later. Remove them from the home screen at any time.</p><p>Every effect in Beamly was made for this app. The fonts are Unbounded and Figtree, used under the SIL Open Font License. Icons are by Lucide. Behind person uses the MODNet model (Apache 2.0) and ONNX Runtime (MIT).</p>' + (update.can ? '<button class="plain" data-v="check">Check for updates</button>' : '') + '<small>' + esc(`${update.version ? 'Version ' + update.version + '. ' : ''}Graphics: ${eng?.info.gpu || 'none'}. Last photo: ${eng?.info.photo || 'none'}. ${decoded}`) + '</small>' + OK, async (b, d) => {
+  if (b.dataset.v !== 'check') return d.close(); if (b.disabled) return;
+  b.disabled = true; b.textContent = 'Checking…'; let t = 'You have the newest version';
+  try { if (await look()) { if (b.isConnected) offer(); return; } } catch (x) { console.error(x); t = 'Couldn’t check. Are you online?'; }
+  b.textContent = t; b.disabled = false;
+});
+
+// ---------- newer versions ----------
+let fresh = null;
+function news(r) { fresh = r && update.newer(r.version, update.version) ? r : null; keep.set('update', fresh); $('news').hidden = !fresh; $('news').innerHTML = fresh ? `Beamly ${esc(fresh.version)} is ready<b>Update</b>` : ''; return fresh; }
+async function look() { const r = await update.latest(); keep.set('looked', Date.now()); return news(r); }
+function offer() {
+  dialog(`<h2>Beamly ${esc(fresh.version)}</h2><p>You have ${esc(update.version)}.</p><ul class="new">${fresh.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul><p>It downloads in your browser. Open the file when it’s ready, then tap Update. Your saved edits stay.</p>` + acts(['no', 'close', 'Later'], ['go', 'save', 'Download the update', 'Download']), (b, d) => {
+    d.close(); if (b.dataset.v === 'go' && !update.get(fresh.url)) dialog('<h2>Couldn’t open a browser</h2><p>Get it from github.com/jemishmayani/Beamly/releases instead.</p>' + OK, (b, d) => d.close());
+  });
+}
+$('news').onclick = offer;
+const peep = () => { if (!document.hidden && Date.now() - keep.get('looked', 0) > 36e5) look().catch(() => {}); }; // quietly, at most once an hour
+if (update.can) { news(keep.get('update', null)); peep(); document.addEventListener('visibilitychange', peep); }
 
 // Android calls these.
 window.beamlyBack = () => {

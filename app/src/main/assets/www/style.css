@@ -96,6 +96,8 @@ header .o:disabled{opacity:0;pointer-events:none}
 .mid input[type=range]{grid-column:1/-1;height:26px;touch-action:pan-y}.mid input[type=range]::-webkit-slider-thumb{width:18px;height:18px;margin-top:-7.5px}
 .lay .o{width:36px;height:36px}.lay .o svg.ic{width:17px;height:17px}.lay .o+.o{margin-left:-2px}
 .lay.off .pic img,.lay.off .mid{opacity:.4}
+#news{justify-self:start;min-height:44px;border:1px solid var(--sun);border-radius:22px;padding:0 16px;font-size:15px;color:var(--cream);background:#a8c1d81f}#news b{color:var(--sun);margin-left:8px}
+.new{margin:0 0 14px;padding-left:20px;max-height:38vh;overflow-y:auto}.new li{margin:5px 0}
 #recent h2{font-size:15px;font-weight:600;margin:0 0 8px;color:var(--cream)}
 #recent>div{display:flex;gap:10px;overflow-x:auto;scrollbar-width:none;margin:0 -22px;padding:0 22px}#recent>div::-webkit-scrollbar{display:none}
 .past{position:relative;flex:none}

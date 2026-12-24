@@ -43,7 +43,7 @@ Google Play asks for a web link. Put your contact email in `docs/privacy.html`, 
 
 Create the app and use the text in `store/listing.md` with the images in `store/`.
 
-- **Data safety:** no data collected, no data shared. Beamly has no internet permission.
+- **Data safety:** no data collected, no data shared. The Play Store version has no internet permission. The update checker is only in the GitHub version (`app/src/debug`), because Google Play doesn't allow apps to update themselves.
 - **Ads:** no. **App access:** everything is available without an account.
 - **Content rating:** answer the questionnaire as a photo editing utility.
 - **Target audience:** choosing only 13 and over avoids the extra rules for children's apps.

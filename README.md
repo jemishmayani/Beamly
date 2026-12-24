@@ -1,6 +1,6 @@
 # Beamly
 
-An Android photo editor that adds light, weather and atmosphere. It works offline and asks for no permissions.
+An Android photo editor that adds light, weather and atmosphere. It works offline. The Play Store version asks for no permissions; the version from GitHub uses the internet only to look for a newer release.
 
 <p><img src="store/screenshot_2_light.png" width="200" alt="Sun rays in the light tool"> <img src="store/screenshot_3_rain.png" width="200" alt="Rain effect"> <img src="store/screenshot_4_fog.png" width="200" alt="Fog and stars together"></p>
 
@@ -20,6 +20,8 @@ An Android photo editor that adds light, weather and atmosphere. It works offlin
 2. Under **Assets**, tap `Beamly-(version).apk` and open it. Android asks you to allow the install.
 
 Every new version is released automatically. To publish one, raise `versionName` in `app/build.gradle`, update `store/whats_new.md`, and push to `main`.
+
+The app tells you on its home screen when a newer release is out. You can also tap **About > Check for updates**.
 
 New test builds install straight over the old one. They share a public test key (`tools/test-app.keystore`), which is never used for the Play Store version.
 

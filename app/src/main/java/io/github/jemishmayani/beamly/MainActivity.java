@@ -6,6 +6,7 @@ import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Insets;
 import android.net.Uri;
@@ -37,7 +38,8 @@ import java.util.Map;
 /**
  * A thin native shell around the editor in assets/www.
  * It serves the bundled files, opens the photo picker, saves to the gallery and shares.
- * The app asks for no permissions at all, not even internet access.
+ * The Play Store version asks for no permissions at all. The version from GitHub may go online for one thing only:
+ * to look for a newer release (see Updates.java in src/debug and src/release).
  */
 public class MainActivity extends Activity {
     // A name Google reserves for files inside an app. Nothing is ever fetched from the network.
@@ -255,6 +257,44 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String insets() {
             return bars;
+        }
+
+        @JavascriptInterface
+        public boolean canUpdate() {
+            return Updates.ON;
+        }
+
+        @JavascriptInterface
+        public String version() {
+            try {
+                return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+            } catch (PackageManager.NameNotFoundException e) {
+                return "";
+            }
+        }
+
+        /** The answer comes back to the page through beamlyUpdate(). */
+        @JavascriptInterface
+        public void checkUpdate() {
+            if (!Updates.ON) return;
+            new Thread(() -> {
+                String answer = Base64.encodeToString(Updates.latest(), Base64.NO_WRAP);
+                runOnUiThread(() -> {
+                    if (web != null) web.evaluateJavascript("window.beamlyUpdate && beamlyUpdate('" + answer + "')", null);
+                });
+            }).start();
+        }
+
+        /** Opens the new file in the browser, which downloads it. Nothing but this project's releases can be opened. */
+        @JavascriptInterface
+        public boolean openUpdate(String url) {
+            if (!Updates.ON || url == null || !url.startsWith(Updates.PAGES)) return false;
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                return true;
+            } catch (ActivityNotFoundException e) {
+                return false;
+            }
         }
 
         @JavascriptInterface

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- No permissions, on purpose. Photos come from the system picker and are saved with MediaStore. -->
+    <!-- No permissions, on purpose (the GitHub version adds internet, see src/debug). Photos come from the system picker and are saved with MediaStore. -->
     <uses-feature android:glEsVersion="0x00030000" android:required="true" />
 
     <application
