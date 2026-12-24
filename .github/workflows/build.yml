@@ -21,16 +21,25 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@v5
 
+      - name: Read the version
+        id: app
+        run: |
+          v=$(sed -n "s/^ *versionName '\([0-9.]*\)'.*/\1/p" app/build.gradle)
+          test -n "$v"
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
       - name: Build the test app
+        env:
+          APK: Beamly-${{ steps.app.outputs.version }}.apk
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon assembleDebug
-          cp app/build/outputs/apk/debug/app-debug.apk Beamly-test.apk
-          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs Beamly-test.apk | grep SHA-256
+          cp app/build/outputs/apk/debug/app-debug.apk "$APK"
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs "$APK" | grep SHA-256
       - uses: actions/upload-artifact@v6
         with:
-          name: Beamly-test-app
-          path: Beamly-test.apk
+          name: Beamly-${{ steps.app.outputs.version }}
+          path: Beamly-${{ steps.app.outputs.version }}.apk
 
       - name: Check for a signing key
         id: key
