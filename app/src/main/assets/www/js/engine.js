@@ -26,7 +26,7 @@ export class Engine {
     const dbg = gl.getExtension('WEBGL_debug_renderer_info');
     this.info = { gpu: String(gl.getParameter(dbg ? dbg.UNMASKED_RENDERER_WEBGL : gl.RENDERER)), max: gl.getParameter(gl.MAX_TEXTURE_SIZE), photo: '' };
     this.white = this.texture(); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255]));
-    this.masks = new WeakMap(); this.photo = null;
+    this.masks = new WeakMap(); this.photo = null; this.mini = null;
   }
 
   program(frag) {
@@ -164,18 +164,27 @@ export class Engine {
   }
 
   // Runs every layer over one region. Leaves the result in this.buf[returned index].
-  compose(doc, region, flip, get, steps = 72) {
+  // A small picture of everything below layer n, for the water drops to bend.
+  behind(doc, n, get) {
+    const gl = this.gl, big = [this.buf, this.bw, this.bh], k = 720 / Math.max(this.w, this.h);
+    [this.buf, this.bw, this.bh] = this.mini || [null, 0, 0]; this.resize(Math.max(8, Math.round(this.w * k)), Math.max(8, Math.round(this.h * k)));
+    const { t } = this.buf[this.compose({ ...doc, layers: doc.layers.slice(0, n) }, [0, 0, 1, 1], -1, get, 24, true)];
+    gl.bindTexture(gl.TEXTURE_2D, t); gl.generateMipmap(gl.TEXTURE_2D);
+    this.mini = [this.buf, this.bw, this.bh]; [this.buf, this.bw, this.bh] = big; return t;
+  }
+
+  compose(doc, region, flip, get, steps = 72, small = false) {
     this.pass('BASE', this.buf[0], region, flip, doc.adj, { photo: this.photo }); let i = 0;
-    for (const y of doc.layers) {
+    for (const [n, y] of doc.layers.entries()) {
       if (!y.on) continue;
       const under = this.buf[i].t, mask = this.maskTex(y.mask);
       if (y.type === 'light') this.pass('LIGHT', this.buf[1 - i], region, flip, { ...y, steps, light: [y.lx, y.ly], aim: [y.ax, y.ay], colour: hex(y.col), level: this.level(y.bright ?? .35) }, { under, photo: this.photo, mask });
       else {
-        const t = get(y); if (!t) continue;
+        const t = get(y); if (!t) continue; const wet = FX[y.fx].cat === 'water_drops', scene = !wet ? this.white : small ? this.photo : this.behind(doc, n, get);
         this.pass('EFFECT', this.buf[1 - i], region, flip, {
-          steps, adapt: y.adapt ?? .7, opacity: y.opacity, scale: y.scale, angle: y.angle, hue: y.hue * Math.PI, sat: y.sat, bright: y.bright, blur: y.blur, pos: [y.x, y.y], pivot: FX[y.fx].pivot,
+          wet: wet ? 1 : 0, steps, adapt: y.adapt ?? .7, opacity: y.opacity, scale: y.scale, angle: y.angle, hue: y.hue * Math.PI, sat: y.sat, bright: y.bright, blur: y.blur, pos: [y.x, y.y], pivot: FX[y.fx].pivot,
           mirror: [y.fh ? -1 : 1, y.fv ? -1 : 1], blend: BLEND[y.blend], cover: Math.max(1, this.w / this.h / .75) * FX[y.fx].size, edge: FX[y.fx].edge, live: FX[y.fx].cat === 'sun_rays' ? 1 : 0, level: this.level(y.share ?? .35),
-        }, { under, tex: t, mask, photo: this.photo });
+        }, { under, tex: t, mask, photo: this.photo, scene });
       }
       i = 1 - i;
     }

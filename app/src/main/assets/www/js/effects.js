@@ -1752,7 +1752,7 @@ export const EFFECTS = [
 "id": "water_drops-light_beads",
 "cat": "water_drops",
 "name": "Light beads",
-"blend": "screen",
+"blend": "normal",
 "size": 1,
 "at": [
 0.5,
@@ -1763,15 +1763,15 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
 "id": "water_drops-rainy_window",
 "cat": "water_drops",
 "name": "Rainy window",
-"blend": "screen",
+"blend": "normal",
 "size": 1,
 "at": [
 0.5,
@@ -1782,15 +1782,15 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
 "id": "water_drops-dense_beads",
 "cat": "water_drops",
 "name": "Dense beads",
-"blend": "screen",
+"blend": "normal",
 "size": 1,
 "at": [
 0.5,
@@ -1801,15 +1801,15 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
 "id": "water_drops-large_drops",
 "cat": "water_drops",
 "name": "Large drops",
-"blend": "screen",
+"blend": "normal",
 "size": 1,
 "at": [
 0.5,
@@ -1820,15 +1820,15 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
 "id": "water_drops-running_water",
 "cat": "water_drops",
 "name": "Running water",
-"blend": "screen",
+"blend": "normal",
 "size": 1,
 "at": [
 0.5,
@@ -1839,15 +1839,15 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
 "id": "water_drops-condensation",
 "cat": "water_drops",
 "name": "Condensation",
-"blend": "screen",
+"blend": "normal",
 "size": 1,
 "at": [
 0.5,
@@ -1858,15 +1858,15 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
 "id": "water_drops-few_drops",
 "cat": "water_drops",
 "name": "Few drops",
-"blend": "screen",
+"blend": "normal",
 "size": 1,
 "at": [
 0.5,
@@ -1877,15 +1877,15 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {
 "id": "water_drops-after_rain",
 "cat": "water_drops",
 "name": "After rain",
-"blend": "screen",
+"blend": "normal",
 "size": 1,
 "at": [
 0.5,
@@ -1896,8 +1896,8 @@ export const EFFECTS = [
 0.5
 ],
 "edge": [
-1,
-1
+4,
+4
 ]
 },
 {

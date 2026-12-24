@@ -42,6 +42,8 @@ const keep = { get: (k, d) => { try { return JSON.parse(localStorage.getItem('be
 let fav = keep.get('favourites', []).filter(i => FX[i]), mine = keep.get('presets', []);
 // A look and the adjustments are kept apart, so a look can be made weaker without losing your own changes.
 const tone = d => { const l = LOOKS[d.look] || {}, m = d.amount ?? 1; return Object.fromEntries(ADJ.map(([k, , lo]) => [k, Math.min(1, Math.max(lo, (d.adj[k] || 0) + (l[k] || 0) * m))])); };
+// Water drops used to be laid on top of the photo. Older edits and presets now get the real thing.
+const renew = l => l.type === 'fx' && FX[l.fx].cat === 'water_drops' && l.blend === 'screen' && !l.lens ? { ...l, blend: 'normal' } : l;
 const shown = d => ({ ...d, adj: tone(d) });
 
 // ---------- messages and dialogs ----------
@@ -101,7 +103,8 @@ const btn = (a, v, label, on, x = '') => `<button class="t ${x}" data-a="${a}" d
 const slider = (a, v, label, min, max, val, zero, show) => `<label class="sl"><span>${label}</span><output>${show(val)}</output><input type="range" aria-label="${label}" data-a="${a}" data-v="${v}" min="${min}" max="${max}" step="any" value="${val}" style="--p:${100 * (val - min) / (max - min)}%;--z:${100 * (zero - min) / (max - min)}%"></label>`;
 const row = (k, x) => `<div class="row" data-k="${k}">${x}</div>`;
 const card = (a, v, name, on, inner, bg = '', veil = 'Edit') => `<button class="card" data-a="${a}" data-v="${esc(v)}" aria-pressed="${!!on}"><div${bg ? ` style="background-image:url(${bg})"` : ''}>${inner}${on && veil ? `<b class="veil">${veil}</b>` : ''}</div><span>${esc(name)}</span></button>`;
-const fxCard = (a, v, name, e, on, veil) => card(a, v, name, on, `<img src="th/${e.id}.webp" alt="" style="mix-blend-mode:${e.blend}">`, e.blend === 'screen' ? thumbDim : thumb, veil);
+const over = e => e.cat === 'water_drops' ? 'screen' : e.blend; // how its little picture sits on the photo
+const fxCard = (a, v, name, e, on, veil) => card(a, v, name, on, `<img src="th/${e.id}.webp" alt="" style="mix-blend-mode:${over(e)}">`, over(e) === 'screen' ? thumbDim : thumb, veil);
 const none = on => card('none', '', 'None', on, `<img src="${thumb}" alt="">`, '', '');
 const inside = () => cat === 'fav' ? fav.map(i => FX[i]) : EFFECTS.filter(e => e.cat === cat);
 const kind = y => Object.keys(LIGHTS).find(k => k === y.kind) || Object.keys(LIGHTS).find(k => LIGHTS[k].mode === y.mode);
@@ -150,7 +153,7 @@ function panel() {
 // The rest of the tools, as a plain list.
 function moreTools() {
   const y = layer(), on = tab === 'adjust', T = on ? ADT : tab === 'light' ? LTT : FXT, name = k => (on ? ADJ : tab === 'light' ? LSL : FSL).find(s => s[0] === k)[1], val = k => on ? doc.adj[k] && pct(doc.adj[k]) : '';
-  const skip = on ? [] : tab === 'light' ? [y.mode ? 'bright' : 'behind'] : FX[y.fx].cat === 'sun_rays' ? [] : ['share'], i = on ? 0 : doc.layers.indexOf(y);
+  const skip = on ? [] : tab === 'light' ? [y.mode ? 'bright' : 'behind'] : [...(FX[y.fx].cat === 'sun_rays' ? [] : ['share']), ...(['screen', 'add'].includes(y.blend) ? [] : ['adapt'])], i = on ? 0 : doc.layers.indexOf(y);
   const item = ([a, v, n, x]) => `<button data-a="${a}" data-v="${v}">${n}${x ? `<i>${x}</i>` : ''}</button>`;
   const A = T[1].filter(k => !skip.includes(k)).map(k => ['tool', k, name(k), val(k)]), B = on ? [['reset', '', 'Reset all']] : [
     ...(tab === 'light' ? [['tool', 'mode', 'Light type']] : [['tool', 'blend', 'Blend'], ['fh', '', 'Flip'], ['fv', '', 'Flip vertical'], ['fav', y.fx, fav.includes(y.fx) ? 'Unfavourite' : 'Favourite']]),
@@ -186,7 +189,7 @@ function place(id) {
   const f = FX[id], a = photo.width / photo.height, c = Math.max(1, a / .75), v = x => Math.min(.95, Math.max(.05, x));
   return f.cat === 'light_leaks' ? { x: v(f.at[0]), y: v(f.at[1]) } : { x: v(.5 + (f.at[0] - .5) * .75 * c / a), y: v(.5 + (f.at[1] - .5) * c) };
 }
-const newFx = id => ({ id: uid++, type: 'fx', fx: id, on: true, opacity: .85, ...place(id), scale: 1, angle: 0, fh: false, fv: false, hue: 0, sat: 1, bright: 1, blur: 0, share: .35, adapt: .7, blend: FX[id].blend, mask: null });
+const newFx = id => ({ id: uid++, type: 'fx', lens: 1, fx: id, on: true, opacity: .85, ...place(id), scale: 1, angle: 0, fh: false, fv: false, hue: 0, sat: 1, bright: 1, blur: 0, share: .35, adapt: .7, blend: FX[id].blend, mask: null });
 const newLight = k => { const l = { id: uid++, type: 'light', on: true, opacity: 1, bright: .35, mask: null, kind: k, ...LIGHTS[k] }; if (l.mode === 0) moveSource(l, ...eng.hot); return l; };
 function add(l) { if (doc.layers.length >= 8) { undo.pop(); note('You can use up to 8 layers. Remove one to add more.'); return false; } doc.layers.push(l); sel = l.id; return true; }
 const ACT = {
@@ -196,7 +199,7 @@ const ACT = {
   pick: v => {
     const y = layer();
     if (y?.type === 'fx' && y.fx === v) { tool = 'opacity'; return; }
-    push(); if (y?.type === 'fx') Object.assign(y, { fx: v, blend: FX[v].blend }, FX[y.fx].cat === FX[v].cat ? {} : { ...place(v), scale: 1, angle: 0 }) /* same kind: keep it where it was put */; else if (add(newFx(v))) hint('fx', 'Drag the dot to place it. Pull the ring to turn and resize.');
+    push(); if (y?.type === 'fx') Object.assign(y, { fx: v, lens: 1, blend: FX[v].blend }, FX[y.fx].cat === FX[v].cat ? {} : { ...place(v), scale: 1, angle: 0 }) /* same kind: keep it where it was put */; else if (add(newFx(v))) hint('fx', 'Drag the dot to place it. Pull the ring to turn and resize.');
   },
   more: () => { moreTools(); },
   done: () => {
@@ -209,7 +212,7 @@ const ACT = {
   mine: v => {
     const m = mine.find(m => m.id === v);
     if (preset === v) return dialog(`<h2>Remove ${esc(m.name)}?</h2><p>This photo keeps its edit.</p>` + acts(['no', 'close', 'Cancel'], ['go', 'bin', 'Remove', 'Remove']), (b, d) => { d.close(); if (b.dataset.v === 'go') { mine = mine.filter(m => m.id !== v); preset = ''; keep.set('presets', mine); panel(); } });
-    push(); preset = v; doc = { adj: { ...ZERO, ...m.adj }, look: m.look, amount: m.amount, layers: m.layers.filter(l => l.type === 'light' || FX[l.fx]).map(l => ({ ...l, id: uid++, mask: null })) }; sel = null; },
+    push(); preset = v; doc = { adj: { ...ZERO, ...m.adj }, look: m.look, amount: m.amount, layers: m.layers.filter(l => l.type === 'light' || FX[l.fx]).map(l => ({ ...renew(l), id: uid++, mask: null })) }; sel = null; },
   tool: v => { tool = v; if (v === 'erase') hint('erase', 'Brush over the parts you want to clear'); },
   blend: v => { push(); layer().blend = v; }, fh: () => { push(); layer().fh = !layer().fh; }, fv: () => { push(); layer().fv = !layer().fv; },
   light: v => { let y = layer(); if (y?.type === 'light' && kind(y) === v) { tool = 'volume'; return; } push(); y = layer(); if (y?.type === 'light') { const at = [y.lx, y.ly]; Object.assign(y, LIGHTS[v], { kind: v }); moveSource(y, ...at); } else if (add(newLight(v))) LIGHTS[v].mode ? hint('light', 'Drag the bright dot to move the light') : hint('rays', 'Rays come from the bright parts. Drag the dot to change their direction.', 3600); },
@@ -389,7 +392,7 @@ $('recent').onclick = async e => {
   const r = recent.list.find(r => r.id === b.dataset.id);
   try {
     const c = await viaImage(r.photo), layers = await Promise.all(r.doc.layers.map(async l => { if (!l.mask) return l; const m = await viaImage(l.mask); return { ...l, mask: { c: m, v: 0 } }; }));
-    start(c, r.id); doc = { ...r.doc, adj: { ...ZERO, ...r.doc.adj }, layers: layers.filter(l => l.type === 'light' || FX[l.fx]) }; uid = r.uid; panel(); draw();
+    start(c, r.id); doc = { ...r.doc, adj: { ...ZERO, ...r.doc.adj }, layers: layers.filter(l => l.type === 'light' || FX[l.fx]).map(renew) }; uid = r.uid; panel(); draw();
   } catch (x) { console.error(x); dialog('<h2>Couldn’t open that edit</h2><p>It may be damaged. You can remove it and start again.</p>' + OK, (b, d) => d.close()); }
 };
 async function savePreset() {

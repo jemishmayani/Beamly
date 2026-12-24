@@ -118,6 +118,35 @@ def _drops(buf, P):
 
 
 @njit(fastmath=True, cache=True)
+def _lenses(nx, ny, sh, al, P):
+    """The same beads as tiny lenses: which way each point bends the view, and its shading.
+    Beads that cross a border come back in on the other side, so the picture repeats exactly."""
+    h, w = nx.shape
+    near = np.full((h, w), 9.0, np.float32)
+    for k in range(P.shape[0]):
+        xc, yc, r, e, a2, p2, a3, p3, b = P[k]
+        R = r * 1.35 * e + 2
+        for yi in range(int(yc - R), int(yc + R) + 1):
+            for xi in range(int(xc - R), int(xc + R) + 1):
+                u, v = (xi - xc) / r, (yi - yc) / (r * e)
+                th = np.arctan2(v, u)
+                q = np.sqrt(u * u + v * v) / (1 + a2 * np.cos(2 * th + p2) + a3 * np.cos(3 * th + p3))
+                y, x = yi % h, xi % w
+                if q >= 1 or q >= near[y, x]:
+                    continue
+                near[y, x] = q
+                g = q * (.6 + .4 * q ** 3)
+                rim = min(1.0, max(0.0, (q - .72) / .28)); rim = rim * rim
+                m = min(1.0, max(0.0, (q - .35) / .5)) * (1 - rim)
+                low = (.5 + .5 * v / (q + 1e-4)) ** 2
+                sp = np.exp(-((u + .33) ** 2 + (v + .42) ** 2) / .012) + .35 * np.exp(-((u - .36) ** 2 + (v - .5) ** 2) / .02)
+                nx[y, x] = np.cos(th) * g
+                ny[y, x] = np.sin(th) * g
+                sh[y, x] = .5 - (.36 - .22 * low) * rim - .07 * (1 - low) * m + .10 * low * m + .5 * min(1.0, sp) * (.6 + .4 * b)
+                al[y, x] = min(1.0, (1 - q) * r / 1.6)
+
+
+@njit(fastmath=True, cache=True)
 def _photons(gx, gy, out):
     """Light bent by a water surface, landing on the frame."""
     h, w = out.shape
@@ -280,13 +309,14 @@ def sun_rays(r, i, name, cx, cy, c):
 
 def rain(r, i, name, n, deg, length, soft=1):
     buf, mod = canvas(), noise(r, 3, 3)
-    for share, ln, rad, br, sf in [(1.6, 60, .55, .34, .7), (.5, 150, 1.0, .5, 1.1), (.05, 390, 2.6, .34, 5.5)]:
+    # far to near: a fine grey veil, thin threads, clear streaks, then a few long ones out of focus
+    for share, ln, rad, br, sf in [(3.2, 30, .42, .20, .6), (1.4, 64, .55, .34, .7), (.42, 160, 1.05, .56, 1.1), (.075, 360, 2.3, .44, 3.6), (.014, 720, 6, .24, 13)]:
         k = int(n * share)
         a = np.radians(deg + r.normal(0, 1.2, k))
         l = ln * length * r.uniform(.6, 1.4, k)
         x, y = r.uniform(-.3 * W, 1.3 * W, k), r.uniform(-300, H, k)
         m = mod[np.clip(y, 0, H - 1).astype(int), np.clip(x, 0, W - 1).astype(int)]
-        b = br * r.uniform(.4, 1.4, k) * (.5 + .6 * m)
+        b = br * r.uniform(.4, 1.4, k) * (.32 + .95 * m)           # gusts: thicker here, thinner there
         caps(buf, x, y, x + np.sin(a) * l, y + np.cos(a) * l, rad * r.uniform(.7, 1.3, k) * soft ** .5, sf * soft,
              b[:, None] * rgb("e6eef7"), fade=.9)
     mist = noise(r, 2, 4)[..., None] * rgb("d5e0ea") * (.07 if n > 2500 else .015)
@@ -295,12 +325,12 @@ def rain(r, i, name, n, deg, length, soft=1):
 
 def snow(r, i, name, n, size, wind=0, tint="f6faff"):
     buf = canvas()
-    for share, rad, br, sf in [(1.2, 2.2, .5, 1.2), (.4, 5.5, .6, 2.6), (.07, 15, .4, 10), (.014, 34, .22, 24)]:
+    for share, rad, br, sf in [(3.0, 1.25, .34, .9), (1.1, 2.3, .52, 1.2), (.36, 5.5, .66, 2.4), (.075, 15, .27, 7), (.022, 33, .155, 17), (.005, 66, .085, 34)]:
         k = int(n * share)
         x, y, q = r.uniform(0, W, k), r.uniform(0, H, k), rad * size * r.uniform(.6, 1.4, k)
         b = br * r.uniform(.4, 1.3, k)
         for _ in range(3):                      # three offset lobes make an uneven flake
-            ox, oy = r.normal(0, .45, k) * q, r.normal(0, .45, k) * q
+            ox, oy = (r.normal(0, .45 if rad < 10 else .13, k) * q for _ in range(2))   # out of focus, a flake is a plain soft disc
             a, l = np.radians(28 + r.normal(0, 5, k)), q * wind
             caps(buf, x + ox, y + oy, x + ox + np.cos(a) * l, y + oy + np.sin(a) * l, q * r.uniform(.5, .9, k),
                  sf * min(size, 1.6), (b * .6)[:, None] * rgb(tint), fade=.5 if wind else 0)
@@ -416,7 +446,11 @@ def water_drops(r, i, name, n, lo, hi, runs=0, e=1.08):
     for q in sorted(lo + (hi - lo) * r.random(n) ** 3.2, reverse=True):
         add(r.uniform(0, W), r.uniform(0, H), q, e)
     _drops(buf, np.array(P))
-    return dict(sharp=buf, soft=(noise(r, 2, 4) * .03)[..., None] * rgb("dfe9f2"), gain=1.25)
+    m = [np.zeros((FH, FW), np.float32) for _ in range(4)]
+    _lenses(*m, np.array(P))
+    nx, ny, sh, al = m
+    lens = (np.dstack([np.where(al > 0, sh, .5), ny * .5 + .5, nx * .5 + .5, al]).clip(0, 1) * 255 + .5).astype(np.uint8)
+    return dict(lens=lens, sharp=buf, soft=(noise(r, 2, 4) * .03)[..., None] * rgb("dfe9f2"), gain=1.25)
 
 
 def smoke(r, i, name, cols, kind="fill"):
@@ -729,7 +763,12 @@ def job(t):
     set_frame(EXTEND.get(cat, 1.0))
     k = fn(r, i, name, *args)
     anchor = k.pop("anchor", None) or ANCHOR.get(f"{cat}/{name}") or ANCHOR.get(cat) or (.5, .5)
+    lens = k.pop("lens", None)
     out = write(cat, i, name, k["png"], "normal", "png") if "png" in k else finish(cat, i, name, **k)
+    if lens is not None:                        # for the app: bends the photo instead of lying on top of it
+        os.makedirs(os.path.join(OUT, "lens_maps"), exist_ok=True)
+        out["lens"] = f"lens_maps/{name}.png"
+        cv2.imwrite(os.path.join(OUT, out["lens"]), lens, [cv2.IMWRITE_PNG_COMPRESSION, 2])
     out["anchor"] = [round(float(v), 4) for v in anchor]
     print(out["file"], flush=True)
     return out

@@ -65,7 +65,8 @@ void main(){
 }`;
 
 export const EFFECT = HEAD + EMIT + `
-uniform sampler2D under, tex, mask, photo;
+uniform sampler2D under, tex, mask, photo, scene;
+uniform float wet;        // 1: water. Red and green say which way a drop bends the view, blue is its shading
 uniform float live, level; // live: sun rays, lit by the bright parts of the photo
 uniform float opacity, scale, angle, hue, sat, bright, blur, cover, adapt;
 uniform vec2 pos, pivot, mirror; // pos: the source in the photo. pivot: the same point in the effect.
@@ -112,6 +113,15 @@ void main(){
   float k = opacity * texture(mask, uv).r;
   vec4 s = field(t);
   float a = s.a; vec3 c = a > 0. ? s.rgb / a : vec3(0.);
+  if (wet > .5) { // a drop is a tiny lens: it shows the scene behind it small and upside down
+    // Many nearby readings are averaged. One alone is too coarse, and leaves ragged lines inside a big drop.
+    vec2 g = vec2(textureSize(tex, 0)), dx = dFdx(t) * g, dy = dFdy(t) * g; vec4 m = vec4(0.);
+    float at = max(log2(g.y / 4096.) + 1.6, .5 * log2(max(dot(dx, dx), dot(dy, dy)) + 1e-6));
+    for (int i = 0; i < 16; i++) { float f = sqrt((float(i) + .5) / 16.), h = float(i) * 2.39996; m += textureLod(tex, fract(t) + vec2(cos(h) * 1.3333, sin(h)) * f * .0022, at); }
+    vec2 n = (m.a > .01 ? m.xy / m.a * 2. - 1. : c.xy * 2. - 1.) * mirror; n = vec2(n.x * cs - n.y * sn, n.x * sn + n.y * cs) / vec2(asp, 1.);
+    vec2 q = uv - n * .24; q = 1. - abs(1. - abs(q)); float s = c.z * 2. - 1.;
+    c = texture(scene, q, 1.).rgb * (1.04 + 1.15 * min(s, 0.)) + max(s, 0.) * .95;
+  }
   if (hue != 0.) c = clamp(turn(c, hue), 0., 1.);
   c = mix(vec3(luma(c)), c, sat);
   if (live > .5) { vec3 e = emitted(photo, uv, pos, level, .42 * scale, .35); c *= 1. - exp(-e * 11.); c *= 1.5; }
@@ -123,8 +133,8 @@ void main(){
     float day = smoothstep(.32, .8, near) * (1. - smoothstep(.05, .2, luma(texture(photo, uv).rgb) - near));   // the sun and lamps keep their own light
     if (edge.x != 0 || (t.x >= 0. && t.y >= 0. && t.x <= 1. && t.y <= 1.)) halo = max(luma(textureLod(tex, t, log2(float(textureSize(tex, 0).y) / 90.)).rgb), luma(c) * .5);
     if (live > .5) halo = luma(c);
-    under2 = b * (1. - adapt * day * (edge.x == 0 ? min(1.1 * halo, .3) : min(.22 + 1.7 * halo, .62)));
-    c *= 1. + adapt * day * .7;
+    under2 = b * (1. - adapt * day * (edge.x == 0 ? min(1.1 * halo, .3) : min(.26 + 1.9 * halo, .62)));
+    c *= 1. + adapt * day * (edge.x == 0 ? .7 : 1.6);
   }
   vec3 r;
   if (blend == 1) { c = clamp(1. - (1. - c) * bright, 0., 1.); r = b * c; }                       // multiply

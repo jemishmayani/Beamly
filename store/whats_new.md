@@ -1,4 +1,4 @@
-- A calmer, minimal editor: one row of choices or one slider, above one simple bar
-- Less-used tools are tucked under More
-- Each light shows a small preview on your own photo
-- Presets are saved from the Save window and appear in Looks
+- Water drops now bend the photo behind them, like real drops on glass
+- Rain and snow have depth: fine and faint far away, large and soft up close
+- Rain and snow show better on bright skies
+- New mist blue app icon
