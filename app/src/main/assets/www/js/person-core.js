@@ -19,13 +19,14 @@ async function people(pic) {
   }
   return boxes.sort((a, b) => b[4] - a[4]).slice(0, 200);
 }
-export async function find({ wasm, model, finder, data, w, h, pic }) {
+export async function open({ wasm, model, finder }) {
   ready ||= (async () => {
     ort.env.wasm.numThreads = 1; ort.env.wasm.wasmBinary = wasm; ort.env.logLevel = 'error';
-    const open = b => ort.InferenceSession.create(new Uint8Array(b), { executionProviders: ['wasm'], graphOptimizationLevel: 'all', logSeverityLevel: 3 }); return [await open(model), await open(finder)];
+    const load = b => ort.InferenceSession.create(new Uint8Array(b), { executionProviders: ['wasm'], graphOptimizationLevel: 'all', logSeverityLevel: 3 }); return [await load(model), await load(finder)];
   })();
-  return { boxes: await people(pic), a: await cut({ data, w, h }) };
+  await ready; return true;
 }
+export const work = m => m.wasm ? open(m) : m.pic ? people(m.pic) : cut(m);
 // 16-bit numbers, for browsers that don't have them built in.
 const f = new Float32Array(1), u = new Uint32Array(f.buffer);
 function toHalf(a) {

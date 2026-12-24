@@ -1,3 +1,3 @@
-import { find } from './person-core.js';
+import { work } from './person-core.js';
 postMessage({ up: true });
-onmessage = async e => { try { const r = await find(e.data); postMessage({ id: e.data.id, r }, [r.a.buffer]); } catch (x) { postMessage({ id: e.data.id, error: String(x?.message || x) }); } };
+onmessage = async e => { try { postMessage({ id: e.data.id, r: await work(e.data) }); } catch (x) { postMessage({ id: e.data.id, error: String(x?.message || x) }); } };

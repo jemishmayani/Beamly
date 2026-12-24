@@ -1,3 +1,4 @@
-- Rain, snow, fog, embers and other effects keep their direction everywhere, however you move, shrink or turn them
-- 92 effects used to mirror themselves past their edge. All of them are redrawn or extended, and nothing is mirrored any more
-- Star trails, galaxies and leaf shadows always cover the whole photo
+- Fixed: a glowing rim around people and other dark shapes in front of bright walls or sky
+- Fixed: a hard ring around the sun and lamps with rain, snow and other effects
+- Behind person takes a closer look at each person, so ears, earrings and hands are found better
+- The cut-out follows the real outline more closely

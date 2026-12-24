@@ -67,6 +67,7 @@ void main(){
 export const EFFECT = HEAD + EMIT + `
 uniform sampler2D under, tex, mask, photo, scene;
 uniform float wet;        // 1: water. Red and green say which way a drop bends the view, blue is its shading
+uniform float whole;      // 1: behind a person, the photo's tone changes right up to their outline, so no rim is left
 uniform float live, level; // live: sun rays, lit by the bright parts of the photo
 uniform float opacity, scale, angle, hue, sat, bright, blur, cover, adapt;
 uniform vec2 pos, pivot, mirror; // pos: the source in the photo. pivot: the same point in the effect.
@@ -113,16 +114,17 @@ void main(){
   if (hue != 0.) c = clamp(turn(c, hue), 0., 1.);
   c = mix(vec3(luma(c)), c, sat);
   if (live > .5) { vec3 e = emitted(photo, uv, pos, level, .42 * scale, .35); c *= 1. - exp(-e * 11.); c *= 1.5; }
-  // Light can't show against something already bright. So where the photo is bright, it is shaded a
-  // little around the effect, the way a real sky dulls behind rain or a flare.
+  // Light can't show against something already bright. So the brightest tones of the photo are eased down a little, the way
+  // a real sky dulls behind rain. This looks at each point by itself: a local average would leave a glowing rim around people.
   vec3 under2 = b;
   if (adapt > 0. && (blend == 0 || blend == 3)) {
-    float near = luma(textureLod(photo, uv, log2(max(size.x, size.y) / 24.)).rgb), halo = 0.;
-    float day = smoothstep(.32, .8, near) * (1. - smoothstep(.05, .2, luma(texture(photo, uv).rgb) - near));   // the sun and lamps keep their own light
+    float l = luma(b), near = luma(textureLod(photo, uv, log2(max(size.x, size.y) / 24.)).rgb), halo = 0.;
+    float day = smoothstep(.34, .78, l) * (1. - .55 * smoothstep(.8, 1., l));     // lamps and the sun stay brighter
+    if (edge.x != 0) b *= 1. - adapt * day * .24 * opacity * (whole > .5 ? smoothstep(0., .4, texture(mask, uv).r) : texture(mask, uv).r);
     if (edge.x != 0 || (t.x >= 0. && t.y >= 0. && t.x <= 1. && t.y <= 1.)) halo = max(luma(textureLod(tex, t, log2(float(textureSize(tex, 0).y) / 90.)).rgb), luma(c) * .5);
     if (live > .5) halo = luma(c);
-    under2 = b * (1. - adapt * day * (edge.x == 0 ? min(1.1 * halo, .3) : min(.26 + 1.9 * halo, .62)));
-    c *= 1. + adapt * day * (edge.x == 0 ? .7 : 1.6);
+    under2 = b * (1. - adapt * day * min((edge.x == 0 ? 1.1 : 1.7) * halo, edge.x == 0 ? .3 : .4));
+    c *= 1. + adapt * smoothstep(.32, .8, near) * (edge.x == 0 ? .7 : 1.6);
   }
   vec3 r;
   if (blend == 1) { c = clamp(1. - (1. - c) * bright, 0., 1.); r = b * c; }                       // multiply
