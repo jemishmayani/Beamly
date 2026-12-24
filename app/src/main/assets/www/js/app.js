@@ -16,7 +16,7 @@ const ZERO = Object.fromEntries(ADJ.map(a => [a[0], 0]));
 const LOOKS = { Original: {}, Golden: { warmth: .5, highlights: -.2, saturation: .1, fade: .15 }, Dusk: { warmth: -.3, tint: .3, contrast: .1, exposure: -.15, fade: .2 }, Monsoon: { warmth: -.45, saturation: -.3, contrast: .12, exposure: -.12, vignette: .3 }, Cinema: { contrast: .3, shadows: .15, warmth: .15, saturation: -.15, vignette: .35 }, Film: { fade: .5, grain: .4, warmth: .2, contrast: .1, saturation: -.1 }, Bright: { exposure: .25, shadows: .3, highlights: -.2, saturation: .12 }, Night: { exposure: -.4, warmth: -.5, contrast: .2, saturation: -.2, vignette: .45 }, Vivid: { saturation: .4, contrast: .2 }, Mono: { saturation: -1, contrast: .2 }, 'Soft mono': { saturation: -1, fade: .45, grain: .3 } };
 const LIGHTS = {
   'Sun rays': { mode: 0, lx: .72, ly: .06, ax: .36, ay: .86, volume: .8, reach: .66, spread: 1, soft: .3, haze: .25, dust: .3, behind: 0, dim: .1, col: '#ffe3a6' },
-  Spotlight: { mode: 1, lx: .5, ly: -.04, ax: .5, ay: .8, volume: .75, reach: .75, spread: .24, soft: .4, haze: .5, dust: .5, behind: 0, dim: .6, col: '#fff3dc' },
+  Spotlight: { mode: 1, lx: .5, ly: -.04, ax: .5, ay: .8, volume: .75, reach: .75, spread: .24, soft: .4, haze: .5, dust: .5, behind: 0, dim: .5, col: '#fff0d2' },
   'Window beam': { mode: 1, lx: -.05, ly: .08, ax: .7, ay: .8, volume: .7, reach: .85, spread: .14, soft: .3, haze: .45, dust: .7, behind: .15, dim: .35, col: '#ffd99a' },
   Moonlight: { mode: 0, lx: .82, ly: -.03, ax: .4, ay: .9, volume: .7, reach: .6, spread: 1, soft: .5, haze: .3, dust: .1, behind: 0, dim: .55, col: '#a9c6ff' },
   'Neon stage': { mode: 1, lx: .12, ly: -.03, ax: .62, ay: .85, volume: .9, reach: .8, spread: .18, soft: .35, haze: .6, dust: .3, behind: 0, dim: .7, col: '#ff5fa8' },
@@ -192,7 +192,7 @@ function place(id) {
   return f.cat === 'light_leaks' ? { x: v(f.at[0]), y: v(f.at[1]) } : { x: v(.5 + (f.at[0] - .5) * .75 * c / a), y: v(.5 + (f.at[1] - .5) * c) };
 }
 const newFx = id => ({ id: uid++, type: 'fx', lens: 1, fx: id, on: true, opacity: .85, ...place(id), scale: 1, angle: 0, fh: false, fv: false, hue: 0, sat: 1, bright: 1, blur: 0, share: .35, adapt: .7, blend: FX[id].blend, mask: null });
-const newLight = k => { const l = { id: uid++, type: 'light', on: true, opacity: 1, bright: .35, mask: null, kind: k, ...LIGHTS[k] }; if (l.mode === 0) moveSource(l, ...eng.hot); return l; };
+const newLight = k => { const l = { id: uid++, type: 'light', on: true, opacity: 1, bright: .35, mask: null, kind: k, ...LIGHTS[k] }; if (l.mode === 0) moveSource(l, ...eng.hot); else if (l.mode === 1 && k !== 'Neon stage' && eng.hot[1] < .3) [l.lx, l.ly] = eng.hot; /* a window or lamp near the top: shine from there */ return l; };
 function add(l) { if (doc.layers.length >= 8) { undo.pop(); note('You can use up to 8 layers. Remove one to add more.'); return false; } doc.layers.push(l); sel = l.id; return true; }
 const ACT = {
   cat: v => { cat = v; const l = inside(); sel = doc.layers.filter(y => l.some(e => e.id === y.fx)).pop()?.id ?? null; },
@@ -215,7 +215,7 @@ const ACT = {
     push(); preset = v; doc = { adj: { ...ZERO, ...m.adj }, look: m.look, amount: m.amount, layers: m.layers.filter(l => l.type === 'light' || FX[l.fx]).map(l => ({ ...renew(l), id: uid++, mask: null, before: null, person: false })) }; sel = null; m.layers.forEach((l, i) => { if (l.person && doc.layers[i]) hidePerson(doc.layers[i].id, true); }); },
   tool: v => { tool = v; if (v === 'erase') hint('erase', 'Brush over the parts you want to clear'); },
   blend: v => { push(); layer().blend = v; }, flip: () => { push(); const y = layer(); if (y.type === 'light') y.ax = 2 * y.lx - y.ax; else y.fh = !y.fh; },
-  light: v => { let y = layer(); if (y?.type === 'light' && kind(y) === v) { tool = 'volume'; return; } push(); y = layer(); if (y?.type === 'light') { const at = [y.lx, y.ly]; Object.assign(y, LIGHTS[v], { kind: v }); moveSource(y, ...at); } else if (add(newLight(v))) LIGHTS[v].mode ? hint('light', 'Drag the bright dot to move the light') : hint('rays', 'Rays come from the bright parts. Drag the dot to change their direction.', 3600); },
+  light: v => { let y = layer(); if (y?.type === 'light' && kind(y) === v) { tool = 'volume'; return; } push(); y = layer(); if (y?.type === 'light') { const n = newLight(v), was = [y.lx, y.ly, y.ax, y.ay]; uid--; Object.assign(y, LIGHTS[v], { kind: v }); [y.lx, y.ly, y.ax, y.ay] = y.set ? was : [n.lx, n.ly, n.ax, n.ay]; /* moved by hand? Then both handles stay put */ } else if (add(newLight(v))) LIGHTS[v].mode ? hint('light', 'Drag the bright dot to move the light') : hint('rays', 'Rays come from the bright parts. Drag the dot to change their direction.', 3600); },
   mode: v => { push(); layer().mode = +v; }, col: v => { push(); layer().col = v; },
   look: v => { if (!preset && doc.look === v) { if (v !== 'Original') tool = 'amount'; return; } push(); preset = ''; doc.look = v; doc.amount = 1; },
   choose: v => { sel = sel === +v ? null : +v; },
@@ -348,7 +348,7 @@ function moveAim(y, u, v) {
 [['src', moveSource], ['aim', moveAim]].forEach(([i, move], k) => {
   let from = null; const n = $(i);
   n.addEventListener('pointerdown', e => { n.setPointerCapture(e.pointerId); push(); handling = true; from = { p: toUv(e.clientX, e.clientY), h: hands(layer())[k] }; });
-  n.addEventListener('pointermove', e => { if (!from) return; const [u, v] = toUv(e.clientX, e.clientY); move(layer(), from.h[0] + u - from.p[0], from.h[1] + v - from.p[1]); draw(); });
+  n.addEventListener('pointermove', e => { if (!from) return; const [u, v] = toUv(e.clientX, e.clientY); layer().set = 1; move(layer(), from.h[0] + u - from.p[0], from.h[1] + v - from.p[1]); draw(); });
   for (const t of ['pointerup', 'pointercancel']) n.addEventListener(t, () => { if (from) { from = null; handling = false; later(); panel(); draw(); } });
   n.addEventListener('keydown', e => { const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (d) { e.preventDefault(); push(); const y = layer(), h = hands(y)[k]; move(y, h[0] + d[0] * .02, h[1] + d[1] * .02); draw(); } });
 });

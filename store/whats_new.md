@@ -1,5 +1,5 @@
-- Behind person: rain, fog, light and any other effect can pass behind the people in your photo. It works on your phone, without internet
-- New Layers screen: drag to reorder, change opacity, hide, edit or delete
-- Clearer buttons: each one has its own outline, with icons for back, edit, flip, duplicate, delete and crop
-- Every tool for an effect is now in one row, with no hidden menu
-- Fixed: the photo could stay slightly blurry after moving a slider
+- Beams of light look real now: soft sides, gentle shafts, and a pool of light where they land
+- The second dot sets exactly where the beam lands
+- Darkening the photo keeps windows, lamps and sky glowing
+- Fixed: straight seam lines inside beams and glows on some phones
+- Switching between lights keeps both dots where you put them

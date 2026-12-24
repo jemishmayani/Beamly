@@ -154,9 +154,11 @@ uniform sampler2D under, photo, mask;
 uniform vec2 light, aim;
 uniform vec3 colour;
 uniform float mode, opacity, volume, reach, spread, soft, haze, dust, behind, dim, level;
+// Whole-number arithmetic, so neighbouring cells always agree. Rounding on phone chips used to leave straight seams in the haze.
+float cell(ivec2 i){ uvec2 q = uvec2(i + 32768) * uvec2(1597334677u, 3812015801u); uint n = (q.x ^ q.y) * 1597334677u; n ^= n >> 15; return float(n >> 8) / 16777215.; }
 float noise(vec2 p){
-  vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
-  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+  ivec2 i = ivec2(floor(p)); vec2 f = fract(p); f = f * f * f * (f * (f * 6. - 15.) + 10.);
+  return mix(mix(cell(i), cell(i + ivec2(1, 0)), f.x), mix(cell(i + ivec2(0, 1)), cell(i + ivec2(1, 1)), f.x), f.y);
 }
 float fbm(vec2 p){ float a = .5, s = 0.; for (int i = 0; i < 5; i++){ s += a * noise(p); p = p * 2.03 + 17.; a *= .5; } return s; }
 void main(){
@@ -166,7 +168,7 @@ void main(){
   vec2 d = p - l;
   float dist = length(d), along = dot(d, dir), side = abs(dot(d, vec2(-dir.y, dir.x)));
   float ang = atan(dot(d, vec2(-dir.y, dir.x)), along);
-  float r = mix(.12, 1.8, reach), shape; vec3 own = vec3(1.);                    // 1. the shape of the light
+  float r = mix(.12, 1.8, reach), shape, land = 0.; vec3 own = vec3(1.);                    // 1. the shape of the light
   if (mode < .5) {
     vec2 a = vec2(cos(ang), sin(ang));
     float streak = noise(a * 9. + 3.) * .6 + noise(a * 24. + 9.) * .4;
@@ -174,10 +176,13 @@ void main(){
     float wide = mix(.25, 3.3, spread), aimed = spread > .97 ? 1. : 1. - smoothstep(wide * .6, wide, abs(ang));
     vec3 e = emitted(photo, uv, light, level, r * .55, soft); shape = 1.; own = e * 9. * streak * aimed;
   } else if (mode < 1.5) {
-    float w = .012 + max(along, 0.) * tan(mix(.04, .9, spread)), edge = mix(.12, .9, soft);
-    shape = (1. - smoothstep(w * (1. - edge), w * (1. + edge * .6), side)) * smoothstep(-.01, .03, along)
-          * exp(-max(along, 0.) / r) * (.75 + .5 * exp(-side * side / (w * w * .2)));
-    shape += .8 * exp(-dist * 28.);
+    // A cone that is bright and narrow at the lamp, then widens, thins out and melts at its sides. It lands at the second handle.
+    float open = tan(mix(.04, .9, spread)), far = max(length(aim * k - l), .06), a = max(along, 0.), w = .012 + a * open, q = side / w;
+    float cone = exp(-pow(q, mix(4.5, 1.7, soft))) * smoothstep(-.015, .05, along) * (1. - smoothstep(far * .85, far * (1.1 + 1.3 * reach), along));
+    float n = dot(d, vec2(-dir.y, dir.x)) / w, shaft = noise(vec2(n * 2.6 + 40., 7.)) * .6 + noise(vec2(n * 7. + 90., 3.)) * .4;
+    shape = cone * pow(.07 / (w + .058), .42) * mix(.5 + shaft, 1., .45 + .5 * soft) + .55 * exp(-dist * 26.) + .22 * exp(-dist * 9.);
+    vec2 t = (p - aim * k) / (.03 + (.012 + far * open) * vec2(1.3, .62));                 // the pool of light where it lands
+    land = exp(-dot(t, t) * 1.15) + cone * .38;
   } else shape = exp(-pow(dist / (r * mix(.25, 1., spread)), mix(1.7, .9, soft)) * 2.);
   float block = 1.;                                          // 2. dark parts of the photo block it
   if (behind > 0. && mode > .5) {
@@ -190,14 +195,17 @@ void main(){
     open /= sum;
     block = mix(1., open * open * 1.5 * mix(.35, 1., smoothstep(.1, .5, luma(base))), behind);
   }
-  float air = mix(1., fbm(p * 3.2 + dir * 2.) * 1.9, haze);  // 3. uneven haze and floating dust
+  float air = mode > .5 && mode < 1.5 ? mix(1., .45 + 1.1 * fbm(p * 2.6 + dir * 2.), haze) : mix(1., fbm(p * 3.2 + dir * 2.) * 1.9, haze);  // 3. uneven haze and floating dust
   vec2 g = p * 46., c = floor(g); float h = hash(c);
   vec2 f = fract(g) - .5 - .35 * vec2(hash(c + 3.) - .5, hash(c + 7.) - .5) * 2.;
   float mote = step(.72, h) * (1. - smoothstep(0., .02 + .13 * fract(h * 57.), length(f))) * fract(h * 91.);
-  float v = shape * block * air * volume * 1.6;
+  float v = shape * block * air * volume * (mode > .5 && mode < 1.5 ? 1.05 : 1.6); land *= block * volume;
   vec3 lamp = colour * own; float glow = v * luma(own);
   vec3 beam = 1. - exp(-lamp * v - colour * mote * dust * min(glow * 3., 1.2));
-  vec3 scene = clamp(base * (1. - dim * .75) * (1. + colour * min(glow, 1.5) * .35), 0., 1.);
+  // Darkening the room leaves windows, lamps and sky glowing. Where the light falls, the photo comes back, lit by it.
+  float dark = 1. - dim * .75 * (1. - .75 * smoothstep(.68, 1., luma(base)));
+  vec3 scene = base * mix(dark, 1., min(land * 1.1, 1.)) * (1. + colour * (land * .75 + (land > 0. ? 0. : min(glow, 1.5) * .35)));
+  scene = mix(scene, 1. - exp(-scene * 1.6), smoothstep(.6, 1.4, max(scene.r, max(scene.g, scene.b)))); scene = clamp(scene, 0., 1.);
   vec3 lit = 1. - (1. - scene) * (1. - beam);
   o = vec4(mix(base, lit, opacity * texture(mask, uv).r), 1.);
 }`;
