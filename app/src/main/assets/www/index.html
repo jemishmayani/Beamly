@@ -30,14 +30,12 @@
     <div id="ring" hidden></div>
   </div>
   <header>
-    <div class="lens"><button id="close" class="i" aria-label="Close photo"></button></div>
-    <div class="lens"><button id="undo" class="i" aria-label="Undo"></button><button id="redo" class="i" aria-label="Redo"></button><button id="cmp" class="i" aria-label="Hold to see the original"></button></div>
-    <div class="lens"><button id="save" class="i" aria-label="Save"></button></div>
+    <button id="close" class="i" aria-label="Close photo"></button><button id="undo" class="i" aria-label="Undo"></button><button id="redo" class="i" aria-label="Redo"></button><i></i>
+    <button id="cmp" class="i" aria-label="Hold to see the original"></button><button id="save" class="i" aria-label="Save"></button>
   </header>
   <div id="note" role="status"></div>
   <div id="tip" role="tooltip" hidden></div>
-  <section id="panel" class="lens"></section>
-  <nav id="tabs" class="lens"></nav>
+  <section id="bar" class="lens"><div id="panel"></div><nav id="tabs"></nav></section>
 </main>
 
 <dialog id="dlg"></dialog>

@@ -26,14 +26,14 @@ const LCOL = ['#ffffff', '#ffe3a6', '#ffae5c', '#ff5fa8', '#a9c6ff', '#5fe6d2'];
 // key, label, min, max, neutral, how the number is shown
 const pct = v => Math.round(v * 100), FSL = [['opacity', 'Strength', 0, 1, 0, pct], ['scale', 'Size', .3, 4, 1, pct], ['angle', 'Rotate', -Math.PI, Math.PI, 0, v => Math.round(v * 57.2958) + '°'], ['bright', 'Brightness', 0, 2, 1, pct], ['hue', 'Hue', -1, 1, 0, v => Math.round(v * 180) + '°'], ['sat', 'Colour', 0, 2, 1, pct], ['blur', 'Blur', 0, 1, 0, pct]];
 FSL.push(['share', 'Bright areas', 0, 1, 0, pct], ['adapt', 'Visibility', 0, 1, 0, pct]);
-// Tools in small groups, so nothing needs a long swipe. [name, tools]
-const FXG = [['Basic', ['opacity', 'adapt', 'bright', 'blur', 'share']], ['Place', ['scale', 'angle']], ['Colour', ['hue', 'sat']], ['Blend', ['blend']], ['Erase', ['erase']], ['More', ['more']]];
-const LTG = [['Presets', ['presets']], ['Shape', ['volume', 'reach', 'spread', 'soft']], ['Air', ['haze', 'dust']], ['Photo', ['bright', 'behind', 'dim', 'opacity']], ['Colour', ['col']], ['Erase', ['erase']], ['More', ['more']]];
-const ADG = [['Tone', ['exposure', 'contrast', 'highlights', 'shadows']], ['Colour', ['warmth', 'tint', 'saturation']], ['Finish', ['sharpen', 'fade', 'vignette', 'grain']]];
+// The bar shows a few everyday tools. Everything else waits behind "More". [everyday, more]
+const FXT = [[['opacity', 'Strength'], ['blur', 'Blur'], ['col', 'Colour'], ['erase', 'Erase']], ['adapt', 'bright', 'share', 'scale', 'angle']];
+const LTT = [[['volume', 'Volume'], ['reach', 'Reach'], ['col', 'Colour'], ['erase', 'Erase']], ['spread', 'soft', 'haze', 'dust', 'bright', 'behind', 'dim', 'opacity']];
+const ADT = [['exposure', 'contrast', 'warmth', 'saturation'], ['highlights', 'shadows', 'tint', 'sharpen', 'fade', 'vignette', 'grain']];
 const BLENDS = [['screen', 'Screen'], ['add', 'Add'], ['softlight', 'Soft light'], ['overlay', 'Overlay'], ['multiply', 'Multiply'], ['normal', 'Normal']];
 const TABS = [['effects', 'Effects'], ['light', 'Light'], ['looks', 'Looks'], ['adjust', 'Adjust'], ['crop', 'Crop'], ['layers', 'Layers']];
 
-let eng, doc, photo, thumb, name = 'photo', undo = [], redo = [], sel = null, tab = 'effects', cat = CATS[0], tool = {}, orig = false, uid = 1, dirty = false, draft = '', preset = '', shelf = 'looks';
+let eng, doc, photo, thumb, name = 'photo', undo = [], redo = [], sel = null, tab = 'effects', cat = '', tool = '', back = '', orig = false, uid = 1, dirty = false, draft = '', preset = '';
 let view = { z: 1, x: .5, y: .5 }, brush = { size: .12, erase: true }, crop = null, queued = false, handling = false, pace = 1, last = 0, slow = 0;
 const layer = () => doc.layers.find(y => y.id === sel);
 
@@ -47,17 +47,17 @@ const shown = d => ({ ...d, adj: tone(d) });
 // ---------- messages and dialogs ----------
 function note(t, ms = 2600) { $('note').textContent = t; clearTimeout(note.t); if (ms) note.t = setTimeout(() => $('note').textContent = '', ms); }
 const hint = (k, t, ms) => { const n = keep.get('hint.' + k, 0); if (n < 2) { keep.set('hint.' + k, n + 1); note(t, ms); } }; // each tip shows twice, then stays quiet
-function dialog(html, done) { const d = $('dlg'); d.innerHTML = html; d.onclick = e => { const b = e.target.closest('button'); if (b) done(b, d); }; d.oncancel = e => { if (d.dataset.busy) e.preventDefault(); }; if (!d.open) d.showModal(); }
+function dialog(html, done, look = '') { const d = $('dlg'); d.className = look; d.innerHTML = html; d.onclick = e => { if (look && e.target === d) return d.close(); const b = e.target.closest('button'); if (b) done(b, d); }; d.oncancel = e => { if (d.dataset.busy) e.preventDefault(); }; if (!d.open) d.showModal(); }
 
 // ---------- history: photos and masks are shared, never copied ----------
 const snap = () => ({ photo, doc: { adj: { ...doc.adj }, look: doc.look, amount: doc.amount, layers: doc.layers.map(y => ({ ...y })) }, sel });
 function push() { undo.push(snap()); if (undo.length > 40) undo.shift(); redo = []; dirty = true; later(); }
-function step(from, to) { if (!from.length) return; to.push(snap()); const s = from.pop(), p = photo; ({ doc, sel } = s); photo = s.photo; if (photo !== p) { eng.setPhoto(photo); makeThumb(); fit(); } if (!layer()) sel = null; dirty = true; later(); panel(); draw(); }
+function step(from, to) { if (!from.length) return; to.push(snap()); const s = from.pop(), p = photo; ({ doc, sel } = s); photo = s.photo; if (photo !== p) { eng.setPhoto(photo); makeThumb(); fit(); if (tab === 'crop') setRatio(); } if (!layer()) sel = null; preset = ''; dirty = true; later(); panel(); draw(); }
 
 // ---------- drawing ----------
 // The canvas fills the screen. The photo is fitted into the space the glass leaves free.
 function frame() {
-  const w = el.clientWidth, h = el.clientHeight, m = tab === 'crop' ? 22 : 0, p = $('panel').getBoundingClientRect(), t = $('close').getBoundingClientRect().bottom + 10, side = p.left > w * .4;
+  const w = el.clientWidth, h = el.clientHeight, m = tab === 'crop' ? 22 : 0, p = $('bar').getBoundingClientRect(), t = $('close').getBoundingClientRect().bottom + 4, side = p.left > w * .4;
   const L = m, R = side ? w - p.left + 12 + m : m, B = side ? 12 + m : h - p.top + 10 + m, T = t + m, aw = w - L - R, ah = h - T - B, k = Math.min(aw / photo.width, ah / photo.height) * view.z;
   return { w, h, k, rw: w / (photo.width * k), rh: h / (photo.height * k), aw: aw / (photo.width * k), ah: ah / (photo.height * k), cx: (L + aw / 2) / w, cy: (T + ah / 2) / h };
 }
@@ -96,69 +96,76 @@ function marks() {
 }
 
 // ---------- panels ----------
-// Every tool in the panels and the bottom bar is a word. Icons are only used in the top bar.
+// One row of choices, or one slider, above one bar of words. Nothing else.
 const btn = (a, v, label, on, x = '') => `<button class="t ${x}" data-a="${a}" data-v="${esc(v)}" aria-pressed="${!!on}">${esc(label)}</button>`;
-const slider = (a, v, label, min, max, val, zero, show) => `<label class="sl"><input type="range" aria-label="${label}" data-a="${a}" data-v="${v}" min="${min}" max="${max}" step="any" value="${val}" style="--p:${100 * (val - min) / (max - min)}%;--z:${100 * (zero - min) / (max - min)}%"><output>${show(val)}</output></label>`;
-const gap = '<i class="gap"></i>', row = (k, x) => `<div class="row" data-k="${k}">${x}</div>`;
-const seg = (groups, on, back) => `<div class="seg">${back ? '<button data-a="group" data-v="">Back</button>' : ''}${groups.map(g => `<button data-a="group" data-v="${g[0]}" aria-pressed="${g[0] === on}">${g[0]}</button>`).join('')}</div>`;
-const groupOf = (G, t) => (G.find(g => g[1].includes(t)) || G[0])[0];
-const eraser = () => row('er', btn('brush', 'erase', 'Erase', brush.erase) + btn('brush', 'back', 'Bring back', !brush.erase) + btn('clear', '', 'Reset')) + slider('bsize', '', 'Brush size', .02, .4, brush.size, .02, pct);
-const card = (a, v, name, on, inner, bg = '') => `<button class="card" data-a="${a}" data-v="${esc(v)}" aria-pressed="${!!on}"><div${bg ? ` style="background-image:url(${bg})"` : ''}>${inner}</div><span>${esc(name)}</span></button>`;
-const more = (y, x = '') => row('more', x + btn('copy', y.id, 'Duplicate') + btn('delete', y.id, 'Remove'));
-const presets = () => Object.keys(LIGHTS).map(k => btn('light', k, k)).join('');
+const slider = (a, v, label, min, max, val, zero, show) => `<label class="sl"><span>${label}</span><output>${show(val)}</output><input type="range" aria-label="${label}" data-a="${a}" data-v="${v}" min="${min}" max="${max}" step="any" value="${val}" style="--p:${100 * (val - min) / (max - min)}%;--z:${100 * (zero - min) / (max - min)}%"></label>`;
+const row = (k, x) => `<div class="row" data-k="${k}">${x}</div>`;
+const card = (a, v, name, on, inner, bg = '', veil = 'Edit') => `<button class="card" data-a="${a}" data-v="${esc(v)}" aria-pressed="${!!on}"><div${bg ? ` style="background-image:url(${bg})"` : ''}>${inner}${on && veil ? `<b class="veil">${veil}</b>` : ''}</div><span>${esc(name)}</span></button>`;
+const fxCard = (a, v, name, e, on, veil) => card(a, v, name, on, `<img src="th/${e.id}.webp" alt="" style="mix-blend-mode:${e.blend}">`, e.blend === 'screen' ? thumbDim : thumb, veil);
+const none = on => card('none', '', 'None', on, `<img src="${thumb}" alt="">`, '', '');
+const inside = () => cat === 'fav' ? fav.map(i => FX[i]) : EFFECTS.filter(e => e.cat === cat);
+const kind = y => Object.keys(LIGHTS).find(k => k === y.kind) || Object.keys(LIGHTS).find(k => LIGHTS[k].mode === y.mode);
+const fxs = (y, k) => { const s = FSL.find(s => s[0] === k); return slider('fx', k, s[1], s[2], s[3], y[k] ?? .7, s[4], s[5]); };
+const words = (list, on, more = true) => list.map(([k, n]) => btn('tool', k, n, on === k)).join('') + (more ? btn('more', '', 'More', !list.some(l => l[0] === on)) : '') + btn('done', '', 'Done', 0, 'hot');
 const RATIOS = [['free', 'Free'], ['orig', 'Original'], ['1:1'], ['4:5'], ['3:4'], ['2:3'], ['9:16'], ['5:4'], ['4:3'], ['3:2'], ['16:9']];
 
 function panel() {
-  const y = layer(); let h = '';
-  if (tab === 'effects') {
-    if (y?.type === 'fx' && tool.fx) {
-      const t = tool.fx, G = groupOf(FXG, t), s = FSL.find(s => s[0] === t);
-      h = seg(FXG, G, true);
-      if (t === 'erase') h += eraser();
-      else if (t === 'blend') h += row('bl', BLENDS.map(b => btn('blend', b[0], b[1], y.blend === b[0])).join(''));
-      else if (t === 'more') h += more(y, btn('fav', y.fx, fav.includes(y.fx) ? 'Remove favourite' : 'Add to favourites'));
-      else h += row('fx' + G, FXG.find(g => g[0] === G)[1].filter(k => k !== 'share' || FX[y.fx].cat === 'sun_rays').map(k => btn('tool', k, FSL.find(s => s[0] === k)[1], k === t)).join('') + (G === 'Place' ? btn('fh', '', 'Flip') + btn('fv', '', 'Flip vertical') : '')) + slider('fx', t, s[1], s[2], s[3], y[t] ?? .7, s[4], s[5]);
-    } else {
-      if (cat === 'fav' && !fav.length) cat = CATS[0];
-      const list = cat === 'fav' ? fav.map(i => FX[i]) : EFFECTS.filter(e => e.cat === cat);
-      h = row('cats', (y?.type === 'fx' ? btn('another', '', 'Add', 0, 'hot') + gap : '') + (fav.length ? btn('cat', 'fav', 'Favourites', cat === 'fav') : '') + CATS.map(c => btn('cat', c, NICE(c), c === cat)).join('')) +
-        row('ths', list.map(e => card('pick', e.id, e.name, y?.fx === e.id, `<img src="th/${e.id}.webp" alt="" style="mix-blend-mode:${e.blend}">` + (y?.fx === e.id ? '<b class="veil">Edit</b>' : ''), e.blend === 'screen' ? thumbDim : thumb)).join(''));
-    }
-  } else if (tab === 'light') {
-    if (y?.type !== 'light') h = row('lp0', presets());
+  let y = layer(), h = '', bar = ''; const own = { effects: 'fx', light: 'light' }[tab];
+  if (own && y?.type !== own) { y = undefined; tool = ''; } if (tab === 'looks' && !LOOKS[doc.look]) tool = '';
+  if (own && tool) {
+    if (tool === 'erase') h = row('er', btn('brush', 'erase', 'Erase', brush.erase) + btn('brush', 'back', 'Bring back', !brush.erase) + btn('clear', '', 'Reset')) + slider('bsize', '', 'Brush size', .02, .4, brush.size, .02, pct);
+    else if (tool === 'blend') h = row('bl', BLENDS.map(b => btn('blend', b[0], b[1], y.blend === b[0])).join(''));
+    else if (tool === 'mode') h = row('mo', ['Rays', 'Beam', 'Glow'].map((m, i) => btn('mode', i, m, y.mode === i)).join(''));
+    else if (tool === 'col') h = own === 'fx' ? fxs(y, 'hue') + fxs(y, 'sat') : row('sw', LCOL.map(c => `<button class="sw" data-a="col" data-v="${c}" style="--c:${c}" aria-label="Light colour" aria-pressed="${y.col === c}"></button>`).join('') + `<input type="color" data-a="col" value="${y.col}" aria-label="Any light colour">`);
+    else h = own === 'fx' ? fxs(y, tool) : slider('light', tool, LSL.find(s => s[0] === tool)[1], 0, 1, y[tool], 0, pct);
+    bar = words((own === 'fx' ? FXT : LTT)[0], tool);
+  } else if (tab === 'effects') {
+    if (cat === 'fav' && !fav.length) cat = '';
+    if (!cat) h = row('cats', (fav.length ? fxCard('cat', 'fav', 'Favourites', FX[fav[0]]) : '') + CATS.map(c => fxCard('cat', c, NICE(c), EFFECTS.find(e => e.cat === c))).join(''));
+    else { h = row('ths', none(!y) + inside().map(e => fxCard('pick', e.id, e.name, e, y?.fx === e.id)).join('')); bar = btn('back', '', 'Back') + `<span class="now">${cat === 'fav' ? 'Favourites' : NICE(cat)}</span><i></i>`; }
+  } else if (tab === 'light') h = row('lt', none(!y) + Object.keys(LIGHTS).map(k => card('light', k, k, y && kind(y) === k, `<img data-l="${k}" src="${lit.get(k) || thumbDim}" alt="">`)).join(''));
+  else if (tab === 'looks') {
+    if (tool) { h = slider('amount', '', 'Strength', 0, 1, doc.amount ?? 1, 0, pct); bar = `<i></i><span class="now">${doc.look}</span>` + btn('done', '', 'Done', 0, 'hot'); }
     else {
-      let t = tool.light || 'volume'; if (t === 'bright' && y.mode) t = 'behind'; if (t === 'behind' && !y.mode) t = 'bright';
-      const G = groupOf(LTG, t), s = LSL.find(s => s[0] === t); h = seg(LTG, G);
-      if (t === 'erase') h += eraser();
-      else if (t === 'more') h += more(y, btn('newlight', '', 'Add light'));
-      else if (t === 'presets') h += row('l2', presets()) + row('l3', ['Rays', 'Beam', 'Glow'].map((m, i) => btn('mode', i, m, y.mode === i)).join(''));
-      else if (t === 'col') h += row('l4', LCOL.map(c => `<button class="sw" data-a="col" data-v="${c}" style="--c:${c}" aria-label="Light colour" aria-pressed="${y.col === c}"></button>`).join('') + `<input type="color" data-a="col" value="${y.col}" aria-label="Any light colour">`);
-      else h += row('lt' + G, LTG.find(g => g[0] === G)[1].filter(k => k !== (y.mode ? 'bright' : 'behind')).map(k => btn('tool', k, LSL.find(s => s[0] === k)[1], k === t)).join('')) + slider('light', t, s[1], 0, 1, y[t], 0, pct);
+      const [o, ...rest] = Object.entries(LOOKS).map(([k, a]) => card('look', k, k, !preset && doc.look === k, `<img src="${lookThumb(k, a)}" alt="">`, '', k === 'Original' ? '' : 'Edit'));
+      h = row('looks', o + mine.map(m => card('mine', m.id, m.name, m.id === preset, `<img src="${m.thumb}" alt="">`, '', 'Remove')).join('') + rest.join(''));
     }
-  } else if (tab === 'looks') {
-    h = seg([['Looks'], ['My presets']], shelf === 'looks' ? 'Looks' : 'My presets');
-    if (shelf === 'looks') h += row('looks', Object.entries(LOOKS).map(([k, a]) => card('look', k, k, doc.look === k, `<img src="${lookThumb(k, a)}" alt="">`)).join('')) + (LOOKS[doc.look] && doc.look !== 'Original' ? slider('amount', '', 'Look strength', 0, 1, doc.amount ?? 1, 0, pct) : '');
-    else h += (mine.length ? row('mine', mine.map(m => card('mine', m.id, m.name, m.id === preset, `<img src="${m.thumb}" alt="">`)).join('')) : '<p class="empty">Save the effects, light and look of this photo to use them on another.</p>') + row('mact', btn('keep', '', 'Save this edit', 0, 'hot') + (mine.some(m => m.id === preset) ? btn('drop', preset, 'Remove preset') : ''));
-  } else if (tab === 'adjust') {
-    const t = tool.adj || 'exposure', a = ADJ.find(a => a[0] === t), G = groupOf(ADG, t);
-    h = seg([...ADG, ['Reset']], G) + row('adj' + G, ADG.find(g => g[0] === G)[1].map(k => btn('tool', k, ADJ.find(a => a[0] === k)[1], k === t, doc.adj[k] ? 'on' : '')).join('')) + slider('adj', t, a[1], a[2], 1, doc.adj[t], 0, pct);
-  }
-  else if (tab === 'crop') h = row('ra', RATIOS.map(r => `<button class="t" data-a="ratio" data-v="${r[0]}" aria-pressed="${crop.k === r[0]}">${r[1] || r[0]}</button>`).join('')) + row('cr', btn('turn', '', 'Rotate 90°') + btn('mirror', '', 'Flip') + gap + btn('docrop', '', 'Apply', 0, 'hot'));
+  } else if (tab === 'adjust') { const a = ADJ.find(a => a[0] === tool) || ADJ[0]; tool = a[0]; h = slider('adj', a[0], a[1], a[2], 1, doc.adj[a[0]], 0, pct); bar = words(ADT[0].map(k => ADJ.find(a => a[0] === k)), tool); }
+  else if (tab === 'crop') { h = row('ra', RATIOS.map(r => btn('ratio', r[0], r[1] || r[0], crop.k === r[0])).join('')); bar = btn('cancel', '', 'Cancel') + btn('turn', '', 'Rotate') + btn('mirror', '', 'Flip') + btn('docrop', '', 'Done', 0, 'hot'); }
   else {
-    const i = doc.layers.indexOf(y);
-    h = row('lay', doc.layers.map(l => `<button class="th ${l.on ? '' : 'off'}" data-a="choose" data-v="${l.id}" aria-label="${esc(l.type === 'light' ? 'Light' : FX[l.fx].name)}" aria-pressed="${l.id === sel}" style="background-image:url(${thumb})">${l.type === 'light' ? `<img src="th/light_volume-spotlight.webp" alt="" style="mix-blend-mode:screen">` : `<img src="th/${l.fx}.webp" alt="" style="mix-blend-mode:${FX[l.fx].blend}">`}<div class="veil">${l.type === 'light' ? 'Light' : NICE(FX[l.fx].cat)}</div></button>`).reverse().join('')) +
-      (y ? row('la', btn('open', y.id, 'Edit') + btn('eye', y.id, y.on ? 'Hide' : 'Show') + btn('copy', y.id, 'Duplicate') + (i < doc.layers.length - 1 ? btn('raise', y.id, 'Up') : '') + (i ? btn('lower', y.id, 'Down') : '') + btn('delete', y.id, 'Remove')) : '');
-    if (!doc.layers.length) h = row('la', btn('goto', 'effects', 'Add an effect') + btn('goto', 'light', 'Add a light'));
+    if (!doc.layers.length) { tab = 'effects'; return panel(); }
+    h = row('lay', doc.layers.map(l => { const n = l.type === 'light' ? 'Light' : FX[l.fx].name, c = l.type === 'light' ? card('open', l.id, n, 0, `<img data-l="${kind(l)}" src="${lit.get(kind(l)) || thumbDim}" alt="">`) : fxCard('open', l.id, n, FX[l.fx]); return l.on ? c : c.replace('class="card"', 'class="card off"'); }).reverse().join(''));
   }
+  if (tab === 'light' || tab === 'layers') lights();
   document.body.dataset.tab = tab;
   const p = $('panel'), pos = {}; if (document.activeElement?.type === 'range') document.activeElement.blur();
-  p.querySelectorAll('[data-k]').forEach(r => pos[r.dataset.k] = r.scrollLeft);
+  p.querySelectorAll('[data-k]').forEach(r => pos[r.dataset.k] = r.scrollLeft); if (pos.cats != null) panel.cats = pos.cats;
   const same = p.dataset.t === tab + cat; p.dataset.t = tab + cat; p.innerHTML = h;
-  p.querySelectorAll('[data-k]').forEach(r => { if (same || r.dataset.k !== 'ths') r.scrollLeft = pos[r.dataset.k] || 0; });
-  // The chosen button grows to show its name, so keep it in view.
-  p.querySelectorAll('.t[aria-pressed=true]').forEach(b => { const r = b.parentNode, x = b.offsetLeft - r.offsetLeft; if (x < r.scrollLeft + 14) r.scrollLeft = x - 40; else if (x + b.offsetWidth > r.scrollLeft + r.clientWidth - 14) r.scrollLeft = x + b.offsetWidth - r.clientWidth + 40; });
-  $('tabs').innerHTML = TABS.map(t => `<button class="t" data-tab="${t[0]}" aria-selected="${tab === t[0]}">${t[1]}</button>`).join('');
-  $('undo').disabled = !undo.length; $('redo').disabled = !redo.length;
+  p.querySelectorAll('[data-k]').forEach(r => { r.scrollLeft = (same || r.dataset.k !== 'ths') && pos[r.dataset.k] || 0; if (r.dataset.k === 'cats') r.scrollLeft = panel.cats || 0; });
+  p.querySelectorAll('[aria-pressed=true]').forEach(b => { const r = b.parentNode, x = b.offsetLeft - r.offsetLeft; if (x < r.scrollLeft + 14) r.scrollLeft = x - 60; else if (x + b.offsetWidth > r.scrollLeft + r.clientWidth - 14) r.scrollLeft = x + b.offsetWidth - r.clientWidth + 60; });
+  $('tabs').innerHTML = bar || TABS.filter(t => t[0] !== 'layers' || doc.layers.length).map(t => `<button class="t" data-tab="${t[0]}" aria-selected="${tab === t[0]}">${t[1]}</button>`).join('');
+  $('undo').disabled = !undo.length; $('redo').disabled = !redo.length; $('cmp').disabled = !(doc.layers.length || doc.look !== 'Original' || Object.values(doc.adj).some(Boolean));
+}
+
+// The rest of the tools, as a plain list.
+function moreTools() {
+  const y = layer(), on = tab === 'adjust', T = on ? ADT : tab === 'light' ? LTT : FXT, name = k => (on ? ADJ : tab === 'light' ? LSL : FSL).find(s => s[0] === k)[1], val = k => on ? doc.adj[k] && pct(doc.adj[k]) : '';
+  const skip = on ? [] : tab === 'light' ? [y.mode ? 'bright' : 'behind'] : FX[y.fx].cat === 'sun_rays' ? [] : ['share'], i = on ? 0 : doc.layers.indexOf(y);
+  const item = ([a, v, n, x]) => `<button data-a="${a}" data-v="${v}">${n}${x ? `<i>${x}</i>` : ''}</button>`;
+  const A = T[1].filter(k => !skip.includes(k)).map(k => ['tool', k, name(k), val(k)]), B = on ? [['reset', '', 'Reset all']] : [
+    ...(tab === 'light' ? [['tool', 'mode', 'Light type']] : [['tool', 'blend', 'Blend'], ['fh', '', 'Flip'], ['fv', '', 'Flip vertical'], ['fav', y.fx, fav.includes(y.fx) ? 'Unfavourite' : 'Favourite']]),
+    ['copy', y.id, 'Duplicate'], ['eye', y.id, y.on ? 'Hide' : 'Show'], ...(i < doc.layers.length - 1 ? [['raise', y.id, 'Move up']] : []), ...(i ? [['lower', y.id, 'Move down']] : []), ['delete', y.id, 'Remove']];
+  dialog(`<div class="list">${A.map(item).join('')}</div><div class="list">${B.map(item).join('')}</div>`, (b, d) => { d.close(); ACT[b.dataset.a](b.dataset.v); panel(); draw(); }, 'sheet');
+}
+
+// Little pictures of each light on this photo, made once per photo.
+let lit = new Map();
+async function lights() {
+  if (lights.on || lit.size || $('dlg').dataset.busy) return; lights.on = true; const p = photo, k = 220 / Math.min(p.width, p.height), made = new Map();
+  try {
+    for (const n of Object.keys(LIGHTS)) { const id = uid, l = newLight(n); uid = id; const c = await eng.render({ adj: ZERO, layers: [l] }, Math.round(p.width * k), Math.round(p.height * k), () => {}); if (photo !== p) return; made.set(n, c.toDataURL('image/jpeg', .85)); }
+    lit = made; $('panel').querySelectorAll('[data-l]').forEach(i => i.src = lit.get(i.dataset.l)); draw();
+  } catch (x) { console.error(x); } finally { lights.on = false; }
 }
 
 let looks = new Map();
@@ -170,7 +177,7 @@ function lookThumb(k, a) { // a light 2D stand-in for the look, for the little p
   const u = c.toDataURL('image/jpeg', .8); looks.set(k, u); return u;
 }
 let tiny, thumbDim;
-function makeThumb() { const s = Math.min(photo.width, photo.height); tiny = document.createElement('canvas'); tiny.width = tiny.height = 160; tiny.getContext('2d').drawImage(photo, (photo.width - s) / 2, (photo.height - s) / 2, s, s, 0, 0, 160, 160); thumb = tiny.toDataURL('image/jpeg', .8); looks.clear(); const d = document.createElement('canvas'), x = d.getContext('2d'); d.width = d.height = 160; x.drawImage(tiny, 0, 0); x.fillStyle = '#0a0e12a6'; x.fillRect(0, 0, 160, 160); thumbDim = d.toDataURL('image/jpeg', .8); }
+function makeThumb() { const s = Math.min(photo.width, photo.height); tiny = document.createElement('canvas'); tiny.width = tiny.height = 160; tiny.getContext('2d').drawImage(photo, (photo.width - s) / 2, (photo.height - s) / 2, s, s, 0, 0, 160, 160); thumb = tiny.toDataURL('image/jpeg', .8); looks.clear(); lit = new Map(); const d = document.createElement('canvas'), x = d.getContext('2d'); d.width = d.height = 160; x.drawImage(tiny, 0, 0); x.fillStyle = '#0a0e12a6'; x.fillRect(0, 0, 160, 160); thumbDim = d.toDataURL('image/jpeg', .8); }
 
 // ---------- actions ----------
 // Where an effect lands: its source goes to the same spot in any photo shape, and always in view.
@@ -180,41 +187,42 @@ function place(id) {
   return f.cat === 'light_leaks' ? { x: v(f.at[0]), y: v(f.at[1]) } : { x: v(.5 + (f.at[0] - .5) * .75 * c / a), y: v(.5 + (f.at[1] - .5) * c) };
 }
 const newFx = id => ({ id: uid++, type: 'fx', fx: id, on: true, opacity: .85, ...place(id), scale: 1, angle: 0, fh: false, fv: false, hue: 0, sat: 1, bright: 1, blur: 0, share: .35, adapt: .7, blend: FX[id].blend, mask: null });
-const newLight = k => { const l = { id: uid++, type: 'light', on: true, opacity: 1, bright: .35, mask: null, ...LIGHTS[k] }; if (l.mode === 0) moveSource(l, ...eng.hot); return l; };
+const newLight = k => { const l = { id: uid++, type: 'light', on: true, opacity: 1, bright: .35, mask: null, kind: k, ...LIGHTS[k] }; if (l.mode === 0) moveSource(l, ...eng.hot); return l; };
 function add(l) { if (doc.layers.length >= 8) { undo.pop(); note('You can use up to 8 layers. Remove one to add more.'); return false; } doc.layers.push(l); sel = l.id; return true; }
 const ACT = {
-  cat: v => { cat = v; },
+  cat: v => { cat = v; const l = inside(); sel = doc.layers.filter(y => l.some(e => e.id === y.fx)).pop()?.id ?? null; },
+  back: () => { cat = ''; sel = null; },
+  none: () => { if (layer()) ACT.delete(sel); },
   pick: v => {
     const y = layer();
-    if (y?.type === 'fx' && y.fx === v) { tool.fx = 'opacity'; return; }
+    if (y?.type === 'fx' && y.fx === v) { tool = 'opacity'; return; }
     push(); if (y?.type === 'fx') Object.assign(y, { fx: v, blend: FX[v].blend }, FX[y.fx].cat === FX[v].cat ? {} : { ...place(v), scale: 1, angle: 0 }) /* same kind: keep it where it was put */; else if (add(newFx(v))) hint('fx', 'Drag the dot to place it. Pull the ring to turn and resize.');
   },
-  another: () => { sel = null; hint('another', 'Tap an effect to add it on top'); },
-  group: v => {
-    if (tab === 'looks') { shelf = v === 'Looks' ? 'looks' : 'mine'; return; }
-    if (v === 'Reset') { push(); doc.adj = { ...ZERO }; return; }
-    if (tab === 'effects') tool.fx = v ? FXG.find(g => g[0] === v)[1][0] : ''; else if (tab === 'light') tool.light = LTG.find(g => g[0] === v)[1][0]; else tool.adj = ADG.find(g => g[0] === v)[1][0];
-    if (v === 'Erase') hint('erase', 'Brush over the parts you want to clear');
+  more: () => { moreTools(); },
+  done: () => {
+    tool = ''; if (back) { back = ''; tab = 'layers'; sel = null; cat = ''; } else if (tab === 'adjust') go('effects');
   },
+  reset: () => { push(); doc.adj = { ...ZERO }; note('Adjustments reset', 1400); },
   fav: v => { fav = fav.includes(v) ? fav.filter(i => i !== v) : [v, ...fav]; keep.set('favourites', fav); note(fav.includes(v) ? 'Added to favourites' : 'Removed from favourites', 1600); },
   copy: v => { push(); const y = doc.layers.find(y => y.id === +v); if (doc.layers.length >= 8) { undo.pop(); return note('You can use up to 8 layers. Remove one to add more.'); } const n = { ...y, id: uid++ }; doc.layers.splice(doc.layers.indexOf(y) + 1, 0, n); if (n.type === 'light') moveSource(n, n.lx + .06, n.ly + .04); else moveSource(n, n.x + .06, n.y + .04); sel = n.id; note('Duplicated', 1400); },
   lower: v => { push(); const i = doc.layers.findIndex(y => y.id === +v); [doc.layers[i], doc.layers[i - 1]] = [doc.layers[i - 1], doc.layers[i]]; },
-  mine: v => { const m = mine.find(m => m.id === v); push(); preset = v; doc = { adj: { ...ZERO, ...m.adj }, look: m.look, amount: m.amount, layers: m.layers.filter(l => l.type === 'light' || FX[l.fx]).map(l => ({ ...l, id: uid++, mask: null })) }; sel = null; },
-  keep: () => { savePreset(); }, drop: v => { mine = mine.filter(m => m.id !== v); preset = ''; keep.set('presets', mine); note('Preset removed', 1600); },
-  tool: v => { tool[tab === 'effects' ? 'fx' : tab === 'light' ? 'light' : 'adj'] = v; },
+  mine: v => {
+    const m = mine.find(m => m.id === v);
+    if (preset === v) return dialog(`<h2>Remove ${esc(m.name)}?</h2><p>This photo keeps its edit.</p>` + acts(['no', 'close', 'Cancel'], ['go', 'bin', 'Remove', 'Remove']), (b, d) => { d.close(); if (b.dataset.v === 'go') { mine = mine.filter(m => m.id !== v); preset = ''; keep.set('presets', mine); panel(); } });
+    push(); preset = v; doc = { adj: { ...ZERO, ...m.adj }, look: m.look, amount: m.amount, layers: m.layers.filter(l => l.type === 'light' || FX[l.fx]).map(l => ({ ...l, id: uid++, mask: null })) }; sel = null; },
+  tool: v => { tool = v; if (v === 'erase') hint('erase', 'Brush over the parts you want to clear'); },
   blend: v => { push(); layer().blend = v; }, fh: () => { push(); layer().fh = !layer().fh; }, fv: () => { push(); layer().fv = !layer().fv; },
-  light: v => { push(); const y = layer(); if (y?.type === 'light') { const at = [y.lx, y.ly]; Object.assign(y, LIGHTS[v]); moveSource(y, ...at); } else if (add(newLight(v))) LIGHTS[v].mode ? hint('light', 'Drag the bright dot to move the light') : hint('rays', 'Rays come from the bright parts. Drag the dot to change their direction.', 3600); },
-  newlight: () => { sel = null; },
+  light: v => { let y = layer(); if (y?.type === 'light' && kind(y) === v) { tool = 'volume'; return; } push(); y = layer(); if (y?.type === 'light') { const at = [y.lx, y.ly]; Object.assign(y, LIGHTS[v], { kind: v }); moveSource(y, ...at); } else if (add(newLight(v))) LIGHTS[v].mode ? hint('light', 'Drag the bright dot to move the light') : hint('rays', 'Rays come from the bright parts. Drag the dot to change their direction.', 3600); },
   mode: v => { push(); layer().mode = +v; }, col: v => { push(); layer().col = v; },
-  look: v => { push(); doc.look = v; doc.amount = 1; },
-  choose: v => { if (sel === +v) return ACT.open(v); sel = +v; }, goto: v => go(v),
-  open: v => { sel = +v; tab = layer().type === 'light' ? 'light' : 'effects'; if (tab === 'effects') { cat = FX[layer().fx].cat; tool.fx = 'opacity'; } else tool.light = ''; },
+  look: v => { if (!preset && doc.look === v) { if (v !== 'Original') tool = 'amount'; return; } push(); preset = ''; doc.look = v; doc.amount = 1; },
+  open: v => { sel = +v; back = 'layers'; if (layer().type === 'light') { tab = 'light'; tool = 'volume'; } else { tab = 'effects'; cat = FX[layer().fx].cat; tool = 'opacity'; } },
   eye: v => { push(); const y = doc.layers.find(y => y.id === +v); y.on = !y.on; },
   raise: v => { push(); const i = doc.layers.findIndex(y => y.id === +v); [doc.layers[i], doc.layers[i + 1]] = [doc.layers[i + 1], doc.layers[i]]; },
-  delete: v => { push(); doc.layers = doc.layers.filter(y => y.id !== +v); if (sel === +v) { sel = null; tool.fx = tool.light = ''; } },
+  delete: v => { push(); doc.layers = doc.layers.filter(y => y.id !== +v); if (sel === +v) { sel = null; tool = ''; if (back) { back = ''; cat = ''; tab = 'layers'; } } },
   brush: v => { brush.erase = v === 'erase'; }, clear: () => { push(); layer().mask = null; },
   ratio: v => setRatio(v), turn: () => bake(true, false), mirror: () => bake(false, true),
-  docrop: () => { if (crop.w > .999 && crop.h > .999) return note('Drag the corners first'); bake(false, false, crop); },
+  docrop: () => { if (crop.w < .999 || crop.h < .999) bake(false, false, crop); go('effects'); },
+  cancel: () => { while (undo.length > go.n) step(undo, redo); redo = []; go('effects'); },
 };
 function setRatio(k = 'free') { const a = photo.width / photo.height, n = k.split(':'), r = k === 'free' ? 0 : k === 'orig' ? a : n[0] / n[1]; let w = 1, h = 1; if (r) { if (r > a) h = a / r; else w = r / a; } crop = { x: (1 - w) / 2, y: (1 - h) / 2, w, h, r, k }; }
 
@@ -233,7 +241,7 @@ else { y.scale *= grow; [y.x, y.y] = pt(y.x, y.y); if (mirror) { y.fh = !y.fh; y
   eng.setPhoto(photo); makeThumb(); fit(); setRatio();
 }
 
-$('panel').addEventListener('click', e => { const b = e.target.closest('button[data-a]'); if (!b) return; ACT[b.dataset.a](b.dataset.v); panel(); draw(); });
+$('bar').addEventListener('click', e => { const b = e.target.closest('button[data-a]'); if (!b) return; ACT[b.dataset.a](b.dataset.v); panel(); draw(); });
 let sliding = false;
 $('panel').addEventListener('input', e => {
   const i = e.target, { a, v } = i.dataset;
@@ -243,19 +251,18 @@ $('panel').addEventListener('input', e => {
     if (a === 'col') layer().col = i.value; else if (a === 'adj') { doc.adj[v] = Math.abs(i.value) < .02 ? 0 : +i.value; } else if (a === 'amount') doc.amount = +i.value; else layer()[v] = +i.value;
     draw();
   }
-  if (i.type === 'range') { const s = a === 'fx' && FSL.find(s => s[0] === v); i.nextElementSibling.textContent = (s ? s[5] : pct)(+i.value); i.style.setProperty('--p', 100 * (i.value - i.min) / (i.max - i.min) + '%'); }
+  if (i.type === 'range') { const s = a === 'fx' && FSL.find(s => s[0] === v); i.previousElementSibling.textContent = (s ? s[5] : pct)(+i.value); i.style.setProperty('--p', 100 * (i.value - i.min) / (i.max - i.min) + '%'); }
 });
 $('panel').addEventListener('change', e => { sliding = false; later(); draw(); if (e.target.type === 'color') panel(); $('undo').disabled = !undo.length; $('redo').disabled = !redo.length; });
 $('tabs').addEventListener('click', e => { const t = e.target.closest('button')?.dataset.tab; if (t) go(t); });
 function go(t) {
-  tab = t; tool.fx = tool.light = ''; note('', 1);
-  const want = { effects: 'fx', light: 'light' }[t]; if (want && layer()?.type !== want) sel = doc.layers.filter(y => y.type === want).pop()?.id ?? null;
-  if (t === 'crop') { fit(); setRatio(); } panel(); draw();
+  tab = t; tool = back = cat = ''; note('', 1); sel = t === 'light' ? doc.layers.filter(y => y.type === 'light').pop()?.id ?? null : null;
+  if (t === 'crop') { go.n = undo.length; fit(); setRatio(); } panel(); draw();
 }
 
 // ---------- touch: one finger moves the effect or paints, two fingers zoom ----------
 const pts = new Map(); let g = null;
-const masking = () => layer() && ((tab === 'effects' && tool.fx === 'erase') || (tab === 'light' && tool.light === 'erase'));
+const masking = () => layer() && tool === 'erase';
 function ring(x, y) { const f = frame(), b = el.getBoundingClientRect(), d = brush.size * Math.min(f.aw * photo.width, f.ah * photo.height) * f.k; $('ring').hidden = false; Object.assign($('ring').style, { left: x - b.left + 'px', top: y - b.top + 'px', width: d + 'px', height: d + 'px' }); }
 function stroke(a, b) {
   const y = layer(), f = frame(), m = y.mask, r = brush.size * Math.min(f.aw * photo.width, f.ah * photo.height) / 2 * m.c.width / photo.width, x = m.c.getContext('2d');
@@ -334,7 +341,7 @@ function moveAim(y, u, v) {
 {
   let t = 0, from = null, shown = false; const tip = $('tip'), hide = () => { clearTimeout(t); from = null; tip.hidden = true; };
   document.addEventListener('pointerdown', e => {
-    shown = false; const b = e.target.closest('#panel button, #tabs button, header button'); if (!b || b.id === 'cmp') return; from = [e.clientX, e.clientY];
+    shown = false; const b = e.target.closest('#bar button, header button'); if (!b || b.id === 'cmp') return; from = [e.clientX, e.clientY];
     t = setTimeout(() => {
       if (!b.isConnected) return; shown = true; tip.textContent = b.getAttribute('aria-label') || b.textContent; tip.hidden = false; const r = b.getBoundingClientRect(), w = tip.offsetWidth, top = r.top > 120;
       tip.style.left = Math.min(innerWidth - w - 10, Math.max(10, r.left + r.width / 2 - w / 2)) + 'px'; tip.style.top = (top ? r.top - tip.offsetHeight - 10 : r.bottom + 10) + 'px';
@@ -382,22 +389,22 @@ $('recent').onclick = async e => {
   const r = recent.list.find(r => r.id === b.dataset.id);
   try {
     const c = await viaImage(r.photo), layers = await Promise.all(r.doc.layers.map(async l => { if (!l.mask) return l; const m = await viaImage(l.mask); return { ...l, mask: { c: m, v: 0 } }; }));
-    start(c, r.id); doc = { ...r.doc, adj: { ...ZERO, ...r.doc.adj }, layers: layers.filter(l => l.type === 'light' || FX[l.fx]) }; uid = r.uid; sel = doc.layers.filter(y => y.type === 'fx').pop()?.id ?? null; panel(); draw();
+    start(c, r.id); doc = { ...r.doc, adj: { ...ZERO, ...r.doc.adj }, layers: layers.filter(l => l.type === 'light' || FX[l.fx]) }; uid = r.uid; panel(); draw();
   } catch (x) { console.error(x); dialog('<h2>Couldn’t open that edit</h2><p>It may be damaged. You can remove it and start again.</p>' + OK, (b, d) => d.close()); }
 };
 async function savePreset() {
   if (!doc.layers.length && doc.look === 'Original' && !Object.values(doc.adj).some(Boolean)) return note('Add an effect, light or look first');
   const n = Math.max(0, ...mine.map(m => +(m.name.match(/\d+$/) || 0))) + 1, d = snap().doc, m = { id: 'p' + Date.now(), name: 'Preset ' + n, thumb: await picture(150), adj: d.adj, look: d.look, amount: d.amount, layers: d.layers.map(l => ({ ...l, mask: null })) };
-  mine = [m, ...mine]; preset = m.id; note(keep.set('presets', mine) ? m.name + ' saved' : 'There’s no room to save this preset', 1800); panel(); draw();
+  mine = [m, ...mine]; preset = m.id; note(keep.set('presets', mine) ? m.name + ' is now in Looks' : 'There’s no room to save this preset', 1800); panel(); draw();
 }
 
 $('save').onclick = () => {
   const L = Math.max(photo.width, photo.height), sizes = [[L, 'Full'], [2048, 'Medium'], [1080, 'Small']].filter((s, i) => !i || s[0] < L); let size = L, type = 'jpeg', url;
   const dims = s => `${Math.round(photo.width * s / L)} × ${Math.round(photo.height * s / L)}`;
   const opt = (a, v, label, sub, on) => `<button data-a="${a}" data-v="${v}" aria-pressed="${on}">${label}<i>${sub}</i></button>`;
-  const show = () => dialog(`<h2>Save</h2><div class="pick">${sizes.map(s => opt('size', s[0], s[1], dims(s[0]), s[0] === size)).join('')}</div><div class="pick">${opt('type', 'jpeg', 'JPG', 'Smaller file', type === 'jpeg')}${opt('type', 'png', 'PNG', 'Best quality', type === 'png')}</div>` + acts(['no', 'close', 'Cancel'], ['go', 'save', 'Save to gallery', 'Save']), async (b, d) => {
+  const show = () => dialog(`<h2>Save</h2><div class="pick">${sizes.map(s => opt('size', s[0], s[1], dims(s[0]), s[0] === size)).join('')}</div><div class="pick">${opt('type', 'jpeg', 'JPG', 'Smaller file', type === 'jpeg')}${opt('type', 'png', 'PNG', 'Best quality', type === 'png')}</div><button class="plain" data-v="preset">Keep this edit as a preset</button>` + acts(['no', 'close', 'Cancel'], ['go', 'save', 'Save to gallery', 'Save']), async (b, d) => {
     const { a, v } = b.dataset;
-    if (a === 'size') { size = +v; return show(); } if (a === 'type') { type = v; return show(); } if (v === 'no') return d.close();
+    if (a === 'size') { size = +v; return show(); } if (a === 'type') { type = v; return show(); } if (v === 'no') return d.close(); if (v === 'preset') { d.close(); return savePreset(); }
     if (v !== 'go') return;
     d.dataset.busy = 1; d.innerHTML = '<h2>Saving…</h2><progress max="1" value="0"></progress>'; d.onclick = null;
     try {
@@ -429,7 +436,7 @@ async function open(file) {
 }
 function start(c, id = 'e' + Date.now()) {
   draft = id; preset = ''; pace = 1;
-  photo = c; doc = { adj: { ...ZERO }, look: 'Original', amount: 1, layers: [] }; undo = []; redo = []; sel = null; dirty = false; tab = 'effects'; tool = {}; fit();
+  photo = c; doc = { adj: { ...ZERO }, look: 'Original', amount: 1, layers: [] }; undo = []; redo = []; sel = null; dirty = false; tab = 'effects'; tool = back = cat = ''; panel.cats = 0; fit();
   if (!eng.setPhoto(c)) dialog('<h2>Photo didn’t draw</h2><p>Please send this to the developer:</p><small>' + esc(`${eng.info.gpu}, max ${eng.info.max}, ${eng.info.photo}. ${decoded}`) + '</small>' + OK, (b, d) => d.close());
   makeThumb(); document.body.dataset.screen = 'edit'; panel(); draw();
 }
@@ -441,7 +448,8 @@ $('about').onclick = () => dialog('<h2>About Beamly</h2><p>Beamly works entirely
 window.beamlyBack = () => {
   const d = $('dlg'); if (d.open) { if (!d.dataset.busy) d.close(); return true; }
   if (document.body.dataset.screen !== 'edit') return false;
-  if (tab === 'effects' && tool.fx) { tool.fx = tool.light = ''; panel(); draw(); return true; } leave(); return true;
+  if (tab === 'crop') ACT.cancel(); else if (tool) ACT.done(); else if (cat) ACT.back(); else if (tab !== 'effects') go('effects'); else { leave(); return true; }
+  panel(); draw(); return true;
 };
 window.beamlyInsets = (t, r, b, l) => { for (const [k, v] of Object.entries({ t, r, b, l })) document.documentElement.style.setProperty('--' + k, v + 'px'); draw(); };
 window.beamlyIncoming = async () => { const b = await device.incoming(); if (b) { if ($('dlg').open) $('dlg').close(); opening(b); } };
