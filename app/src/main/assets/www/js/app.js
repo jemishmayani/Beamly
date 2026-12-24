@@ -35,7 +35,7 @@ const NAMES = { person: 'Behind person', erase: 'Erase', blend: 'Blend', col: 'C
 const BLENDS = [['screen', 'Screen'], ['add', 'Add'], ['softlight', 'Soft light'], ['overlay', 'Overlay'], ['multiply', 'Multiply'], ['normal', 'Normal']];
 const TABS = [['effects', 'Effects'], ['light', 'Light'], ['looks', 'Looks'], ['adjust', 'Adjust'], ['layers', 'Layers']];
 
-let from = '', finding = false, matte = {}, eng, doc, photo, thumb, name = 'photo', undo = [], redo = [], sel = null, tab = 'effects', cat = '', tool = '', orig = false, uid = 1, dirty = false, draft = '', preset = '';
+let from = '', finding = false, matte = {}, guess = null, eng, doc, photo, thumb, name = 'photo', undo = [], redo = [], sel = null, tab = 'effects', cat = '', tool = '', orig = false, uid = 1, dirty = false, draft = '', preset = '';
 let view = { z: 1, x: .5, y: .5 }, brush = { size: .12, erase: true }, crop = null, queued = false, handling = false, pace = 1, last = 0, slow = 0, sharp = false;
 const layer = () => doc.layers.find(y => y.id === sel);
 
@@ -96,6 +96,7 @@ function marks() {
     const [px, py] = toPx(...h[k]), f = frame(), T = f.cy * f.h - f.ah / 2 * photo.height * f.k, B = f.cy * f.h + f.ah / 2 * photo.height * f.k; // never hidden behind the glass
     n.style.left = Math.min(f.w - 16, Math.max(16, px)) + 'px'; n.style.top = Math.min(B - 14, Math.max(T + 14, py)) + 'px';
   });
+  if (!$('found').hidden) { const [x, t] = toPx(0, 0), [r, b] = toPx(1, 1); Object.assign($('found').style, { left: x + 'px', top: t + 'px', width: r - x + 'px', height: b - t + 'px' }); }
   $('crop').hidden = tab !== 'crop';
   if (tab === 'crop' && crop) { const [x, t] = toPx(crop.x, crop.y), [r, b] = toPx(crop.x + crop.w, crop.y + crop.h); Object.assign($('crop').style, { left: x + 'px', top: t + 'px', width: r - x + 'px', height: b - t + 'px' }); }
 }
@@ -122,12 +123,15 @@ const RATIOS = [['free', 'Free'], ['orig', 'Original'], ['1:1'], ['4:5'], ['3:4'
 function panel() {
   let y = layer(), h = '', bar = '', head = ''; const own = { effects: 'fx', light: 'light' }[tab];
   if (own && y?.type !== own) { y = undefined; tool = ''; } if (tab === 'looks' && !LOOKS[doc.look]) tool = '';
+  if (guess && !(own && tool === 'person' && y.id === guess.id)) { guess = null; spot(); }
   if (own && tool) {
     const fx = own === 'fx', S = fx ? FSL : LSL, off = fx ? [...(FX[y.fx].cat === 'sun_rays' ? [] : ['share']), ...(['screen', 'add'].includes(y.blend) ? [] : ['adapt'])] : [y.mode ? 'bright' : 'behind'];
     if (off.includes(tool)) tool = fx ? 'opacity' : 'volume';
     head = top(label(y), (fx ? ico('fav', y.fx, 'heart', fav.includes(y.fx) ? 'Remove from favourites' : 'Add to favourites', fav.includes(y.fx)) : '') + acting(y));
     if (tool === 'erase') h = row('er', btn('brush', 'erase', 'Erase', brush.erase) + btn('brush', 'back', 'Bring back', !brush.erase) + btn('clear', '', 'Reset')) + slider('bsize', '', 'Brush size', .02, .4, brush.size, .02, pct);
-    else if (tool === 'person') h = finding ? '<p class="wait"><i></i>Finding the person…</p>' : row('pe', btn('person', '', 'In front', !y.person) + btn('person', '1', 'Behind person', y.person));
+    else if (tool === 'person') h = finding ? '<p class="wait"><i></i>Finding the person…</p>'
+      : guess ? '<p class="ask">This doesn’t look like a person. Use it anyway?</p>' + row('pe', btn('guess', '', 'No') + btn('guess', '1', 'Yes, use it'))
+      : row('pe', btn('person', '', 'In front', !y.person) + btn('person', '1', 'Behind person', y.person) + (y.person && y.mask ? ico('spot', '', 'eye', 'Show what is protected') : ''));
     else if (tool === 'blend') h = row('bl', BLENDS.map(b => btn('blend', b[0], b[1], y.blend === b[0])).join(''));
     else if (tool === 'mode') h = row('mo', ['Rays', 'Beam', 'Glow'].map((m, i) => btn('mode', i, m, y.mode === i)).join(''));
     else if (tool === 'col') h = row('sw', LCOL.map(c => `<button class="sw" data-a="col" data-v="${c}" style="--c:${c}" aria-label="Light colour" aria-pressed="${y.col === c}"></button>`).join('') + `<input type="color" data-a="col" value="${y.col}" aria-label="Any light colour">`);
@@ -221,7 +225,9 @@ const ACT = {
   look: v => { if (!preset && doc.look === v) { if (v !== 'Original') tool = 'amount'; return; } push(); preset = ''; doc.look = v; doc.amount = 1; },
   choose: v => { sel = sel === +v ? null : +v; },
   open: v => { sel = +v; from = 'layers'; if (layer().type === 'light') { tab = 'light'; tool = 'volume'; } else { tab = 'effects'; cat = FX[layer().fx].cat; tool = 'opacity'; } },
-  person: v => { const y = layer(); if (!v === !y.person) return; if (v) return hidePerson(y.id); push(); y.mask = y.before || null; y.before = null; y.person = false; },
+  guess: v => { const g = guess, y = layer(); guess = null; spot(); if (v && y && g) protect(y, g.c); },
+  spot: () => spot(layer().mask.c),
+  person: v => { spot(); const y = layer(); if (!v === !y.person) return; if (v) return hidePerson(y.id); push(); y.mask = y.before || null; y.before = null; y.person = false; },
   eye: v => { push(); const y = doc.layers.find(y => y.id === +v); y.on = !y.on; },
   delete: v => { push(); doc.layers = doc.layers.filter(y => y.id !== +v); if (sel === +v) { sel = null; tool = ''; if (from) { tab = from; from = cat = ''; } } note('Deleted. Undo brings it back.', 1800); },
   brush: v => { brush.erase = v === 'erase'; }, clear: () => { push(); const y = layer(); y.mask = y.before = null; y.person = false; },
@@ -229,16 +235,31 @@ const ACT = {
   docrop: () => { if (crop.w < .999 || crop.h < .999) bake(false, false, crop); go('effects'); },
   cancel: () => { while (undo.length > go.n) step(undo, redo); redo = []; go('effects'); },
 };
+function protect(y, m, quiet) {
+  if (!quiet) push(); const p = photo, k = Math.min(1, 1400 / Math.max(p.width, p.height)), c = canvas(Math.round(p.width * k), Math.round(p.height * k)), x = c.getContext('2d'); x.imageSmoothingQuality = 'high';
+  if (y.mask) { x.drawImage(y.mask.c, 0, 0, c.width, c.height); x.globalCompositeOperation = 'multiply'; } x.drawImage(m, 0, 0, c.width, c.height);
+  y.before = y.mask; y.mask = { c, v: 0 }; y.person = true; dirty = true; later(); if (!quiet) spot(m);
+}
+// Lights up the parts an effect will leave alone, for a moment or until spot() is called again.
+function spot(m, stay) {
+  const n = $('found'); clearTimeout(spot.t); n.className = ''; if (!m) { n.hidden = true; return; }
+  const k = Math.min(1, 640 / Math.max(m.width, m.height)), w = n.width = Math.round(m.width * k), h = n.height = Math.round(m.height * k), x = n.getContext('2d', { willReadFrequently: true }); x.drawImage(m, 0, 0, w, h);
+  const d = x.getImageData(0, 0, w, h), g = Uint8Array.from({ length: w * h }, (_, i) => 255 - d.data[i * 4]), at = (a, b) => g[Math.min(h - 1, Math.max(0, b)) * w + Math.min(w - 1, Math.max(0, a))];
+  for (let v = 0, i = 0; v < h; v++) for (let u = 0; u < w; u++, i++) { // a light tint, with a white line around it
+    const e = Math.min(255, 1.6 * Math.max(Math.abs(at(u - 1, v) - at(u + 1, v)), Math.abs(at(u, v - 1) - at(u, v + 1)))) / 255, c = [168, 193, 216]; for (let k = 0; k < 3; k++) d.data[i * 4 + k] = c[k] + (255 - c[k]) * e; d.data[i * 4 + 3] = Math.max(g[i] * .4, e * 245);
+  }
+  x.putImageData(d, 0, 0);
+  n.hidden = false; marks(); requestAnimationFrame(() => n.className = 'on'); if (!stay) spot.t = setTimeout(() => { n.className = ''; spot.t = setTimeout(() => n.hidden = true, 400); }, 1500);
+}
 // Puts a layer behind the people in the photo, by clearing it where they are. Erase and Bring back then work on the result.
 async function hidePerson(id, quiet) {
   const p = photo;
   try {
     if (matte.p !== p) { finding = true; panel(); matte = { p, c: findPerson(p) }; }
-    const m = await matte.c; if (photo !== p) return;
-    const y = doc.layers.find(y => y.id === id); if (!m) { if (!quiet) note('No person found in this photo. You can use Erase instead.', 3600); return; } if (!y || y.person) return;
-    if (!quiet) push(); const k = Math.min(1, 1400 / Math.max(p.width, p.height)), c = canvas(Math.round(p.width * k), Math.round(p.height * k)), x = c.getContext('2d'); x.imageSmoothingQuality = 'high';
-    if (y.mask) { x.drawImage(y.mask.c, 0, 0, c.width, c.height); x.globalCompositeOperation = 'multiply'; } x.drawImage(m, 0, 0, c.width, c.height);
-    y.before = y.mask; y.mask = { c, v: 0 }; y.person = true; dirty = true; later();
+    const m = await matte.c, y = doc?.layers.find(y => y.id === id); if (photo !== p || !y || y.person) return;
+    if (!m) { if (!quiet) note('No person found in this photo. You can use Erase instead.', 3600); return; }
+    if (!m.sure) { if (!quiet && layer() === y && tool === 'person') { guess = { id, c: m.c }; spot(m.c, true); } return; } // ask first
+    protect(y, m.c, quiet);
   } catch (x) { console.error(x); matte = {}; if (!quiet) note('Couldn’t look for people on this phone. You can use Erase instead.', 3600); } finally { finding = false; if (doc) { panel(); draw(); } }
 }
 function setRatio(k = 'free') { const a = photo.width / photo.height, n = k.split(':'), r = k === 'free' ? 0 : k === 'orig' ? a : n[0] / n[1]; let w = 1, h = 1; if (r) { if (r > a) h = a / r; else w = r / a; } crop = { x: (1 - w) / 2, y: (1 - h) / 2, w, h, r, k }; }
@@ -469,13 +490,13 @@ async function open(file) {
 }
 function start(c, id = 'e' + Date.now()) {
   draft = id; preset = ''; pace = 1;
-  photo = c; doc = { adj: { ...ZERO }, look: 'Original', amount: 1, layers: [] }; undo = []; redo = []; sel = null; dirty = false; tab = 'effects'; tool = from = cat = ''; matte = {}; panel.cats = 0; fit();
+  photo = c; doc = { adj: { ...ZERO }, look: 'Original', amount: 1, layers: [] }; undo = []; redo = []; sel = null; dirty = false; tab = 'effects'; tool = from = cat = ''; matte = {}; guess = null; spot(); panel.cats = 0; fit();
   if (!eng.setPhoto(c)) dialog('<h2>Photo didn’t draw</h2><p>Please send this to the developer:</p><small>' + esc(`${eng.info.gpu}, max ${eng.info.max}, ${eng.info.photo}. ${decoded}`) + '</small>' + OK, (b, d) => d.close());
   makeThumb(); document.body.dataset.screen = 'edit'; panel(); draw();
 }
 $('open').onclick = () => $('file').click(); $('file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) opening(f); };
 $('sample').onclick = () => start(samplePhoto());
-$('about').onclick = () => dialog('<h2>About Beamly</h2><p>Beamly works entirely on your phone. It has no ads and no accounts, and it never collects or uploads your photos.' + (update.can ? ' It goes online for one thing only: to ask GitHub if there is a newer version.' : ' It has no internet access.') + '</p><p>It opens only the photos you choose. Saved copies go to the Beamly album in your gallery, without location details.</p><p>Your last 8 edits are kept inside the app so you can carry on later. Remove them from the home screen at any time.</p><p>Every effect in Beamly was made for this app. The fonts are Unbounded and Figtree, used under the SIL Open Font License. Icons are by Lucide. Behind person uses the MODNet model (Apache 2.0) and ONNX Runtime (MIT).</p>' + (update.can ? '<button class="plain" data-v="check">Check for updates</button>' : '') + '<small>' + esc(`${update.version ? 'Version ' + update.version + '. ' : ''}Graphics: ${eng?.info.gpu || 'none'}. Last photo: ${eng?.info.photo || 'none'}. ${decoded}`) + '</small>' + OK, async (b, d) => {
+$('about').onclick = () => dialog('<h2>About Beamly</h2><p>Beamly works entirely on your phone. It has no ads and no accounts, and it never collects or uploads your photos.' + (update.can ? ' It goes online for one thing only: to ask GitHub if there is a newer version.' : ' It has no internet access.') + '</p><p>It opens only the photos you choose. Saved copies go to the Beamly album in your gallery, without location details.</p><p>Your last 8 edits are kept inside the app so you can carry on later. Remove them from the home screen at any time.</p><p>Every effect in Beamly was made for this app. The fonts are Unbounded and Figtree, used under the SIL Open Font License. Icons are by Lucide. Behind person uses the MODNet and NanoDet models (Apache 2.0) and ONNX Runtime (MIT).</p>' + (update.can ? '<button class="plain" data-v="check">Check for updates</button>' : '') + '<small>' + esc(`${update.version ? 'Version ' + update.version + '. ' : ''}Graphics: ${eng?.info.gpu || 'none'}. Last photo: ${eng?.info.photo || 'none'}. ${decoded}`) + '</small>' + OK, async (b, d) => {
   if (b.dataset.v !== 'check') return d.close(); if (b.disabled) return;
   b.disabled = true; b.textContent = 'Checking…'; let t = 'You have the newest version';
   try { if (await look()) { if (b.isConnected) offer(); return; } } catch (x) { console.error(x); t = 'Couldn’t check. Are you online?'; }

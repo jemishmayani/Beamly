@@ -1,2 +1,4 @@
-- Beamly now tells you when a new version is out, and downloads it for you
-- Check any time from About on the home screen
+- Behind person now checks that there really is a person, so cups and other objects aren't picked by mistake
+- It lights up the person it found, so you can see right away if something was missed
+- Tap the eye to see the protected area again, including your own Erase and Bring back
+- For pets and other subjects, it asks first and lets you use them anyway

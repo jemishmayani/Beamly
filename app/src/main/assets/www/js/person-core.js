@@ -1,14 +1,30 @@
-// Runs the MODNet portrait model on the phone itself. Used by person-worker.js, or directly if workers aren't available.
+// Runs two small models on the phone itself: NanoDet says where there are people, MODNet cuts out their exact shape. Used by person-worker.js, or directly if workers aren't available.
 import * as ort from '../person/ort.js';
 let ready;
-export async function cut({ wasm, model, data, w, h }) {
-  ready ||= (async () => {
-    ort.env.wasm.numThreads = 1; ort.env.wasm.wasmBinary = wasm; ort.env.logLevel = 'error';
-    return ort.InferenceSession.create(new Uint8Array(model), { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
-  })();
-  const s = await ready, half = s.inputMetadata?.[0]?.type === 'float16', x = new ort.Tensor(half ? 'float16' : 'float32', half ? toHalf(data) : data, [1, 3, h, w]);
+async function cut({ data, w, h }) {
+  const s = (await ready)[0], half = s.inputMetadata?.[0]?.type === 'float16', x = new ort.Tensor(half ? 'float16' : 'float32', half ? toHalf(data) : data, [1, 3, h, w]);
   const out = (await s.run({ [s.inputNames[0]]: x }))[s.outputNames[0]];
   return out.type === 'float16' && !(typeof Float16Array !== 'undefined' && out.data instanceof Float16Array) ? fromHalf(out.data) : Float32Array.from(out.data);
+}
+// Boxes around people, as [left, top, right, bottom, sureness], in the 416 x 416 picture the finder is given.
+async function people(pic) {
+  const s = (await ready)[1], out = await s.run({ [s.inputNames[0]]: new ort.Tensor('float32', pic, [1, 3, 416, 416]) }), all = Object.values(out), boxes = [];
+  for (const c of all.filter(t => t.dims.at(-1) === 80)) {
+    const n = c.dims.at(-2), side = Math.sqrt(n), step = 416 / side, b = all.find(t => t.dims.at(-1) === 32 && t.dims.at(-2) === n).data;
+    for (let i = 0; i < n; i++) {
+      const p = c.data[i * 80]; if (p < .25) continue; // the first of the 80 kinds is "person"
+      const d = [0, 1, 2, 3].map(k => { let a = 0, z = 0; for (let j = 0; j < 8; j++) { const e = Math.exp(b[i * 32 + k * 8 + j]); a += e * j; z += e; } return a / z * step; }), x = i % side * step + (step - 1) / 2, y = Math.floor(i / side) * step + (step - 1) / 2;
+      boxes.push([x - d[0], y - d[1], x + d[2], y + d[3], p]);
+    }
+  }
+  return boxes.sort((a, b) => b[4] - a[4]).slice(0, 200);
+}
+export async function find({ wasm, model, finder, data, w, h, pic }) {
+  ready ||= (async () => {
+    ort.env.wasm.numThreads = 1; ort.env.wasm.wasmBinary = wasm; ort.env.logLevel = 'error';
+    const open = b => ort.InferenceSession.create(new Uint8Array(b), { executionProviders: ['wasm'], graphOptimizationLevel: 'all', logSeverityLevel: 3 }); return [await open(model), await open(finder)];
+  })();
+  return { boxes: await people(pic), a: await cut({ data, w, h }) };
 }
 // 16-bit numbers, for browsers that don't have them built in.
 const f = new Float32Array(1), u = new Uint32Array(f.buffer);
