@@ -1,0 +1,4 @@
+- A calmer, minimal editor: one row of choices or one slider, above one simple bar
+- Less-used tools are tucked under More
+- Each light shows a small preview on your own photo
+- Presets are saved from the Save window and appear in Looks

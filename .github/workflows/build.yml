@@ -11,6 +11,8 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.app.outputs.version }}
     env:
       BEAMLY_VERSION_CODE: ${{ github.run_number }}
     steps:
@@ -68,3 +70,27 @@ jobs:
         with:
           name: Beamly-play-store
           path: Beamly-play-store.aab
+
+  # Each new version gets its own page under Releases, with the app attached.
+  # Raise versionName in app/build.gradle and update store/whats_new.md to publish the next one.
+  release:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v7
+        with:
+          name: Beamly-${{ needs.build.outputs.version }}
+      - name: Publish the release
+        run: |
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            echo "::notice::Version $VERSION is already released, so nothing new was published."
+          else
+            gh release create "v$VERSION" "Beamly-$VERSION.apk" --target "$GITHUB_SHA" --title "Beamly $VERSION" --notes-file store/whats_new.md
+          fi
