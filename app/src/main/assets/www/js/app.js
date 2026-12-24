@@ -3,6 +3,7 @@ import { EFFECTS } from './effects.js';
 import { samplePhoto } from './sample.js';
 import { ICONS } from './icons.js';
 import * as device from './device.js';
+import * as drafts from './drafts.js';
 
 const $ = i => document.getElementById(i), el = $('stage');
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -24,22 +25,34 @@ const LSL = [['volume', 'Volume'], ['bright', 'Bright areas'], ['reach', 'Reach'
 const LCOL = ['#ffffff', '#ffe3a6', '#ffae5c', '#ff5fa8', '#a9c6ff', '#5fe6d2'];
 // key, label, min, max, neutral, how the number is shown
 const pct = v => Math.round(v * 100), FSL = [['opacity', 'Strength', 0, 1, 0, pct], ['scale', 'Size', .3, 4, 1, pct], ['angle', 'Rotate', -Math.PI, Math.PI, 0, v => Math.round(v * 57.2958) + '°'], ['bright', 'Brightness', 0, 2, 1, pct], ['hue', 'Hue', -1, 1, 0, v => Math.round(v * 180) + '°'], ['sat', 'Colour', 0, 2, 1, pct], ['blur', 'Blur', 0, 1, 0, pct]];
-const SHARE = ['share', 'Bright areas', 0, 1, 0, pct];
+FSL.push(['share', 'Bright areas', 0, 1, 0, pct], ['adapt', 'Visibility', 0, 1, 0, pct]);
+// Tools in small groups, so nothing needs a long swipe. [name, tools]
+const FXG = [['Basic', ['opacity', 'adapt', 'bright', 'blur', 'share']], ['Place', ['scale', 'angle']], ['Colour', ['hue', 'sat']], ['Blend', ['blend']], ['Erase', ['erase']], ['More', ['more']]];
+const LTG = [['Presets', ['presets']], ['Shape', ['volume', 'reach', 'spread', 'soft']], ['Air', ['haze', 'dust']], ['Photo', ['bright', 'behind', 'dim', 'opacity']], ['Colour', ['col']], ['Erase', ['erase']], ['More', ['more']]];
+const ADG = [['Tone', ['exposure', 'contrast', 'highlights', 'shadows']], ['Colour', ['warmth', 'tint', 'saturation']], ['Finish', ['sharpen', 'fade', 'vignette', 'grain']]];
 const BLENDS = [['screen', 'Screen'], ['add', 'Add'], ['softlight', 'Soft light'], ['overlay', 'Overlay'], ['multiply', 'Multiply'], ['normal', 'Normal']];
 const TABS = [['effects', 'Effects'], ['light', 'Light'], ['looks', 'Looks'], ['adjust', 'Adjust'], ['crop', 'Crop'], ['layers', 'Layers']];
 
-let eng, doc, photo, thumb, name = 'photo', undo = [], redo = [], sel = null, tab = 'effects', cat = CATS[0], tool = {}, orig = false, uid = 1, dirty = false;
-let view = { z: 1, x: .5, y: .5 }, brush = { size: .12, erase: true }, crop = null, queued = false;
+let eng, doc, photo, thumb, name = 'photo', undo = [], redo = [], sel = null, tab = 'effects', cat = CATS[0], tool = {}, orig = false, uid = 1, dirty = false, draft = '', preset = '', shelf = 'looks';
+let view = { z: 1, x: .5, y: .5 }, brush = { size: .12, erase: true }, crop = null, queued = false, handling = false, pace = 1, last = 0, slow = 0;
 const layer = () => doc.layers.find(y => y.id === sel);
+
+// Small things worth remembering between visits. The app works without them.
+const keep = { get: (k, d) => { try { return JSON.parse(localStorage.getItem('beamly.' + k)) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem('beamly.' + k, JSON.stringify(v)); return true; } catch { return false; } } };
+let fav = keep.get('favourites', []).filter(i => FX[i]), mine = keep.get('presets', []);
+// A look and the adjustments are kept apart, so a look can be made weaker without losing your own changes.
+const tone = d => { const l = LOOKS[d.look] || {}, m = d.amount ?? 1; return Object.fromEntries(ADJ.map(([k, , lo]) => [k, Math.min(1, Math.max(lo, (d.adj[k] || 0) + (l[k] || 0) * m))])); };
+const shown = d => ({ ...d, adj: tone(d) });
 
 // ---------- messages and dialogs ----------
 function note(t, ms = 2600) { $('note').textContent = t; clearTimeout(note.t); if (ms) note.t = setTimeout(() => $('note').textContent = '', ms); }
+const hint = (k, t, ms) => { const n = keep.get('hint.' + k, 0); if (n < 2) { keep.set('hint.' + k, n + 1); note(t, ms); } }; // each tip shows twice, then stays quiet
 function dialog(html, done) { const d = $('dlg'); d.innerHTML = html; d.onclick = e => { const b = e.target.closest('button'); if (b) done(b, d); }; d.oncancel = e => { if (d.dataset.busy) e.preventDefault(); }; if (!d.open) d.showModal(); }
 
 // ---------- history: photos and masks are shared, never copied ----------
-const snap = () => ({ photo, doc: { adj: { ...doc.adj }, look: doc.look, layers: doc.layers.map(y => ({ ...y })) }, sel });
-function push() { undo.push(snap()); if (undo.length > 40) undo.shift(); redo = []; dirty = true; }
-function step(from, to) { if (!from.length) return; to.push(snap()); const s = from.pop(), p = photo; ({ doc, sel } = s); photo = s.photo; if (photo !== p) { eng.setPhoto(photo); makeThumb(); fit(); } if (!layer()) sel = null; panel(); draw(); }
+const snap = () => ({ photo, doc: { adj: { ...doc.adj }, look: doc.look, amount: doc.amount, layers: doc.layers.map(y => ({ ...y })) }, sel });
+function push() { undo.push(snap()); if (undo.length > 40) undo.shift(); redo = []; dirty = true; later(); }
+function step(from, to) { if (!from.length) return; to.push(snap()); const s = from.pop(), p = photo; ({ doc, sel } = s); photo = s.photo; if (photo !== p) { eng.setPhoto(photo); makeThumb(); fit(); } if (!layer()) sel = null; dirty = true; later(); panel(); draw(); }
 
 // ---------- drawing ----------
 // The canvas fills the screen. The photo is fitted into the space the glass leaves free.
@@ -56,9 +69,13 @@ function draw() { if (!queued) { queued = true; requestAnimationFrame(() => { qu
 function paint() {
   if (!photo || document.body.dataset.screen !== 'edit') return;
   hold(); const f = frame(); if (!f.w || !f.h) return;
-  const q = Math.min(devicePixelRatio || 1, 2.5, 1800 / Math.max(f.w, f.h)), region = [view.x - f.rw * f.cx, view.y - f.rh * f.cy, f.rw, f.rh];
+  // While a finger is moving, draw a little coarser if this phone needs it. The still picture is always full quality.
+  const busy = !!g || sliding || handling, now = performance.now();
+  if (busy && last) { const ms = now - last; slow = ms > 34 ? slow + 1 : 0; if (slow > 1) pace = Math.max(.5, pace - (ms > 90 ? .25 : .125)); } else slow = 0; // two slow frames in a row, so a resting finger doesn't count
+  last = busy ? now : 0;
+  const q = Math.min(devicePixelRatio || 1, 2.5, 1800 / Math.max(f.w, f.h)) * (busy ? pace : 1), region = [view.x - f.rw * f.cx, view.y - f.rh * f.cy, f.rw, f.rh];
   const glass = [...document.querySelectorAll('#edit .lens')].map(n => { const r = n.getBoundingClientRect(); return [r.left * q, r.top * q, r.width * q, r.height * q]; });
-  eng.draw(orig ? { adj: ZERO, layers: [] } : doc, region, Math.round(f.w * q), Math.round(f.h * q), f.k * q * Math.max(photo.width, photo.height) > 2600, glass, q);
+  eng.draw(orig ? { adj: ZERO, layers: [] } : shown(doc), region, Math.round(f.w * q), Math.round(f.h * q), f.k * q * Math.max(photo.width, photo.height) > 2600, glass, q, busy && pace < 1 ? 36 : 72);
   marks();
 }
 // The turn handle sits below the source, or above it when the source is low in the photo.
@@ -83,7 +100,11 @@ function marks() {
 const btn = (a, v, label, on, x = '') => `<button class="t ${x}" data-a="${a}" data-v="${esc(v)}" aria-pressed="${!!on}">${esc(label)}</button>`;
 const slider = (a, v, label, min, max, val, zero, show) => `<label class="sl"><input type="range" aria-label="${label}" data-a="${a}" data-v="${v}" min="${min}" max="${max}" step="any" value="${val}" style="--p:${100 * (val - min) / (max - min)}%;--z:${100 * (zero - min) / (max - min)}%"><output>${show(val)}</output></label>`;
 const gap = '<i class="gap"></i>', row = (k, x) => `<div class="row" data-k="${k}">${x}</div>`;
-const eraser = () => row('er', btn('tool', '', 'Done') + gap + btn('brush', 'erase', 'Erase', brush.erase) + btn('brush', 'back', 'Bring back', !brush.erase) + btn('clear', '', 'Reset mask')) + slider('bsize', '', 'Brush size', .02, .4, brush.size, .02, pct);
+const seg = (groups, on, back) => `<div class="seg">${back ? '<button data-a="group" data-v="">Back</button>' : ''}${groups.map(g => `<button data-a="group" data-v="${g[0]}" aria-pressed="${g[0] === on}">${g[0]}</button>`).join('')}</div>`;
+const groupOf = (G, t) => (G.find(g => g[1].includes(t)) || G[0])[0];
+const eraser = () => row('er', btn('brush', 'erase', 'Erase', brush.erase) + btn('brush', 'back', 'Bring back', !brush.erase) + btn('clear', '', 'Reset')) + slider('bsize', '', 'Brush size', .02, .4, brush.size, .02, pct);
+const card = (a, v, name, on, inner, bg = '') => `<button class="card" data-a="${a}" data-v="${esc(v)}" aria-pressed="${!!on}"><div${bg ? ` style="background-image:url(${bg})"` : ''}>${inner}</div><span>${esc(name)}</span></button>`;
+const more = (y, x = '') => row('more', x + btn('copy', y.id, 'Duplicate') + btn('delete', y.id, 'Remove'));
 const presets = () => Object.keys(LIGHTS).map(k => btn('light', k, k)).join('');
 const RATIOS = [['free', 'Free'], ['orig', 'Original'], ['1:1'], ['4:5'], ['3:4'], ['2:3'], ['9:16'], ['5:4'], ['4:3'], ['3:2'], ['16:9']];
 
@@ -91,30 +112,42 @@ function panel() {
   const y = layer(); let h = '';
   if (tab === 'effects') {
     if (y?.type === 'fx' && tool.fx) {
-      const t = tool.fx;
-      if (t === 'erase') h = eraser();
-      else {
-        h = row('fx', btn('tool', '', 'Back') + gap + [...FSL.slice(0, 1), ...(FX[y.fx].cat === 'sun_rays' ? [SHARE] : []), ...FSL.slice(1)].map(s => btn('tool', s[0], s[1], t === s[0])).join('') + btn('tool', 'blend', 'Blend', t === 'blend') + btn('tool', 'erase', 'Eraser') + btn('fh', '', 'Flip') + btn('fv', '', 'Flip vertical') + gap + btn('delete', y.id, 'Remove', 0, 'hot'));
-        const s = [...FSL, SHARE].find(s => s[0] === t); h += s ? slider('fx', t, s[1], s[2], s[3], y[t], s[4], s[5]) : row('bl', BLENDS.map(b => btn('blend', b[0], b[1], y.blend === b[0])).join(''));
-      }
-    } else h = row('cats', (y?.type === 'fx' ? btn('another', '', 'Add', 0, 'hot') + gap : '') + CATS.map(c => btn('cat', c, NICE(c), c === cat)).join('')) +
-      row('ths', EFFECTS.filter(e => e.cat === cat).map(e => `<button class="th" data-a="pick" data-v="${e.id}" aria-label="${esc(e.name)}" aria-pressed="${y?.fx === e.id}" style="background-image:url(${thumb})"><img src="th/${e.id}.webp" alt="" style="mix-blend-mode:${e.blend}">${y?.fx === e.id ? '<div class="veil">Edit</div>' : ''}</button>`).join(''));
+      const t = tool.fx, G = groupOf(FXG, t), s = FSL.find(s => s[0] === t);
+      h = seg(FXG, G, true);
+      if (t === 'erase') h += eraser();
+      else if (t === 'blend') h += row('bl', BLENDS.map(b => btn('blend', b[0], b[1], y.blend === b[0])).join(''));
+      else if (t === 'more') h += more(y, btn('fav', y.fx, fav.includes(y.fx) ? 'Remove favourite' : 'Add to favourites'));
+      else h += row('fx' + G, FXG.find(g => g[0] === G)[1].filter(k => k !== 'share' || FX[y.fx].cat === 'sun_rays').map(k => btn('tool', k, FSL.find(s => s[0] === k)[1], k === t)).join('') + (G === 'Place' ? btn('fh', '', 'Flip') + btn('fv', '', 'Flip vertical') : '')) + slider('fx', t, s[1], s[2], s[3], y[t] ?? .7, s[4], s[5]);
+    } else {
+      if (cat === 'fav' && !fav.length) cat = CATS[0];
+      const list = cat === 'fav' ? fav.map(i => FX[i]) : EFFECTS.filter(e => e.cat === cat);
+      h = row('cats', (y?.type === 'fx' ? btn('another', '', 'Add', 0, 'hot') + gap : '') + (fav.length ? btn('cat', 'fav', 'Favourites', cat === 'fav') : '') + CATS.map(c => btn('cat', c, NICE(c), c === cat)).join('')) +
+        row('ths', list.map(e => card('pick', e.id, e.name, y?.fx === e.id, `<img src="th/${e.id}.webp" alt="" style="mix-blend-mode:${e.blend}">` + (y?.fx === e.id ? '<b class="veil">Edit</b>' : ''), e.blend === 'screen' ? thumbDim : thumb)).join(''));
+    }
   } else if (tab === 'light') {
     if (y?.type !== 'light') h = row('lp0', presets());
-    else if (tool.light === 'erase') h = eraser();
     else {
-      const t = !tool.light || tool.light === (y.mode === 0 ? 'behind' : 'bright') ? 'volume' : tool.light, s = LSL.find(s => s[0] === t);
-      h = row('lt', btn('tool', 'presets', 'Presets', t === 'presets') + btn('tool', 'mode', 'Type', t === 'mode') + btn('tool', 'col', 'Colour', t === 'col') + gap + LSL.filter(s => s[0] !== (y.mode === 0 ? 'behind' : 'bright')).map(s => btn('tool', s[0], s[1], t === s[0])).join('') + btn('tool', 'erase', 'Eraser') + gap + btn('newlight', '', 'Add light', 0, 'hot') + btn('delete', y.id, 'Remove', 0, 'hot'));
-      h += s ? slider('light', t, s[1], 0, 1, y[t], 0, pct) : row('l2', t === 'presets' ? presets() : t === 'mode' ? [['rays', 'Rays'], ['beam', 'Beam'], ['glow', 'Glow']].map((m, i) => btn('mode', i, m[1], y.mode === i)).join('') :
-        LCOL.map(c => `<button class="sw" data-a="col" data-v="${c}" style="--c:${c}" aria-label="Light colour" aria-pressed="${y.col === c}"></button>`).join('') + `<input type="color" data-a="col" value="${y.col}" aria-label="Any light colour">`);
+      let t = tool.light || 'volume'; if (t === 'bright' && y.mode) t = 'behind'; if (t === 'behind' && !y.mode) t = 'bright';
+      const G = groupOf(LTG, t), s = LSL.find(s => s[0] === t); h = seg(LTG, G);
+      if (t === 'erase') h += eraser();
+      else if (t === 'more') h += more(y, btn('newlight', '', 'Add light'));
+      else if (t === 'presets') h += row('l2', presets()) + row('l3', ['Rays', 'Beam', 'Glow'].map((m, i) => btn('mode', i, m, y.mode === i)).join(''));
+      else if (t === 'col') h += row('l4', LCOL.map(c => `<button class="sw" data-a="col" data-v="${c}" style="--c:${c}" aria-label="Light colour" aria-pressed="${y.col === c}"></button>`).join('') + `<input type="color" data-a="col" value="${y.col}" aria-label="Any light colour">`);
+      else h += row('lt' + G, LTG.find(g => g[0] === G)[1].filter(k => k !== (y.mode ? 'bright' : 'behind')).map(k => btn('tool', k, LSL.find(s => s[0] === k)[1], k === t)).join('')) + slider('light', t, s[1], 0, 1, y[t], 0, pct);
     }
-  } else if (tab === 'looks') h = row('looks', Object.entries(LOOKS).map(([k, a]) => `<button class="th" data-a="look" data-v="${k}" aria-label="${k}" aria-pressed="${doc.look === k}"><img src="${lookThumb(k, a)}" alt=""></button>`).join(''));
-  else if (tab === 'adjust') { const t = tool.adj || 'exposure', a = ADJ.find(a => a[0] === t); h = row('adj', ADJ.map(a => btn('tool', a[0], a[1], a[0] === t, doc.adj[a[0]] ? 'on' : '')).join('') + gap + btn('reset', '', 'Reset', 0, 'hot')) + slider('adj', t, a[1], a[2], 1, doc.adj[t], 0, pct); }
+  } else if (tab === 'looks') {
+    h = seg([['Looks'], ['My presets']], shelf === 'looks' ? 'Looks' : 'My presets');
+    if (shelf === 'looks') h += row('looks', Object.entries(LOOKS).map(([k, a]) => card('look', k, k, doc.look === k, `<img src="${lookThumb(k, a)}" alt="">`)).join('')) + (LOOKS[doc.look] && doc.look !== 'Original' ? slider('amount', '', 'Look strength', 0, 1, doc.amount ?? 1, 0, pct) : '');
+    else h += (mine.length ? row('mine', mine.map(m => card('mine', m.id, m.name, m.id === preset, `<img src="${m.thumb}" alt="">`)).join('')) : '<p class="empty">Save the effects, light and look of this photo to use them on another.</p>') + row('mact', btn('keep', '', 'Save this edit', 0, 'hot') + (mine.some(m => m.id === preset) ? btn('drop', preset, 'Remove preset') : ''));
+  } else if (tab === 'adjust') {
+    const t = tool.adj || 'exposure', a = ADJ.find(a => a[0] === t), G = groupOf(ADG, t);
+    h = seg([...ADG, ['Reset']], G) + row('adj' + G, ADG.find(g => g[0] === G)[1].map(k => btn('tool', k, ADJ.find(a => a[0] === k)[1], k === t, doc.adj[k] ? 'on' : '')).join('')) + slider('adj', t, a[1], a[2], 1, doc.adj[t], 0, pct);
+  }
   else if (tab === 'crop') h = row('ra', RATIOS.map(r => `<button class="t" data-a="ratio" data-v="${r[0]}" aria-pressed="${crop.k === r[0]}">${r[1] || r[0]}</button>`).join('')) + row('cr', btn('turn', '', 'Rotate 90°') + btn('mirror', '', 'Flip') + gap + btn('docrop', '', 'Apply', 0, 'hot'));
   else {
     const i = doc.layers.indexOf(y);
     h = row('lay', doc.layers.map(l => `<button class="th ${l.on ? '' : 'off'}" data-a="choose" data-v="${l.id}" aria-label="${esc(l.type === 'light' ? 'Light' : FX[l.fx].name)}" aria-pressed="${l.id === sel}" style="background-image:url(${thumb})">${l.type === 'light' ? `<img src="th/light_volume-spotlight.webp" alt="" style="mix-blend-mode:screen">` : `<img src="th/${l.fx}.webp" alt="" style="mix-blend-mode:${FX[l.fx].blend}">`}<div class="veil">${l.type === 'light' ? 'Light' : NICE(FX[l.fx].cat)}</div></button>`).reverse().join('')) +
-      (y ? row('la', btn('open', y.id, 'Edit') + btn('eye', y.id, y.on ? 'Hide' : 'Show') + (i < doc.layers.length - 1 ? btn('raise', y.id, 'Move up') : '') + gap + btn('delete', y.id, 'Remove', 0, 'hot')) : '');
+      (y ? row('la', btn('open', y.id, 'Edit') + btn('eye', y.id, y.on ? 'Hide' : 'Show') + btn('copy', y.id, 'Duplicate') + (i < doc.layers.length - 1 ? btn('raise', y.id, 'Up') : '') + (i ? btn('lower', y.id, 'Down') : '') + btn('delete', y.id, 'Remove')) : '');
     if (!doc.layers.length) h = row('la', btn('goto', 'effects', 'Add an effect') + btn('goto', 'light', 'Add a light'));
   }
   document.body.dataset.tab = tab;
@@ -136,8 +169,8 @@ function lookThumb(k, a) { // a light 2D stand-in for the look, for the little p
   if (g('warmth')) { x.globalCompositeOperation = 'soft-light'; x.globalAlpha = Math.abs(g('warmth')) * .8; x.fillStyle = g('warmth') > 0 ? '#ff9a30' : '#2f7bff'; x.fillRect(0, 0, 120, 120); }
   const u = c.toDataURL('image/jpeg', .8); looks.set(k, u); return u;
 }
-let tiny;
-function makeThumb() { const s = Math.min(photo.width, photo.height); tiny = document.createElement('canvas'); tiny.width = tiny.height = 160; tiny.getContext('2d').drawImage(photo, (photo.width - s) / 2, (photo.height - s) / 2, s, s, 0, 0, 160, 160); thumb = tiny.toDataURL('image/jpeg', .8); looks.clear(); }
+let tiny, thumbDim;
+function makeThumb() { const s = Math.min(photo.width, photo.height); tiny = document.createElement('canvas'); tiny.width = tiny.height = 160; tiny.getContext('2d').drawImage(photo, (photo.width - s) / 2, (photo.height - s) / 2, s, s, 0, 0, 160, 160); thumb = tiny.toDataURL('image/jpeg', .8); looks.clear(); const d = document.createElement('canvas'), x = d.getContext('2d'); d.width = d.height = 160; x.drawImage(tiny, 0, 0); x.fillStyle = '#0a0e12a6'; x.fillRect(0, 0, 160, 160); thumbDim = d.toDataURL('image/jpeg', .8); }
 
 // ---------- actions ----------
 // Where an effect lands: its source goes to the same spot in any photo shape, and always in view.
@@ -146,23 +179,34 @@ function place(id) {
   const f = FX[id], a = photo.width / photo.height, c = Math.max(1, a / .75), v = x => Math.min(.95, Math.max(.05, x));
   return f.cat === 'light_leaks' ? { x: v(f.at[0]), y: v(f.at[1]) } : { x: v(.5 + (f.at[0] - .5) * .75 * c / a), y: v(.5 + (f.at[1] - .5) * c) };
 }
-const newFx = id => ({ id: uid++, type: 'fx', fx: id, on: true, opacity: .85, ...place(id), scale: 1, angle: 0, fh: false, fv: false, hue: 0, sat: 1, bright: 1, blur: 0, share: .35, blend: FX[id].blend, mask: null });
+const newFx = id => ({ id: uid++, type: 'fx', fx: id, on: true, opacity: .85, ...place(id), scale: 1, angle: 0, fh: false, fv: false, hue: 0, sat: 1, bright: 1, blur: 0, share: .35, adapt: .7, blend: FX[id].blend, mask: null });
 const newLight = k => { const l = { id: uid++, type: 'light', on: true, opacity: 1, bright: .35, mask: null, ...LIGHTS[k] }; if (l.mode === 0) moveSource(l, ...eng.hot); return l; };
 function add(l) { if (doc.layers.length >= 8) { undo.pop(); note('You can use up to 8 layers. Remove one to add more.'); return false; } doc.layers.push(l); sel = l.id; return true; }
 const ACT = {
   cat: v => { cat = v; },
   pick: v => {
-    const y = layer(); note(FX[v].name, 1400);
+    const y = layer();
     if (y?.type === 'fx' && y.fx === v) { tool.fx = 'opacity'; return; }
-    push(); if (y?.type === 'fx') Object.assign(y, { fx: v, blend: FX[v].blend }, FX[y.fx].cat === FX[v].cat ? {} : { ...place(v), scale: 1, angle: 0 }) /* same kind: keep it where it was put */; else if (add(newFx(v))) note(FX[v].name + ' added. Drag it, or pull the ring to turn and resize.');
+    push(); if (y?.type === 'fx') Object.assign(y, { fx: v, blend: FX[v].blend }, FX[y.fx].cat === FX[v].cat ? {} : { ...place(v), scale: 1, angle: 0 }) /* same kind: keep it where it was put */; else if (add(newFx(v))) hint('fx', 'Drag the dot to place it. Pull the ring to turn and resize.');
   },
-  another: () => { sel = null; note('Tap an effect to add it on top'); },
-  tool: v => { tool[tab === 'effects' ? 'fx' : tab === 'light' ? 'light' : 'adj'] = v; if (v === 'erase') note('Brush over the parts you want to clear'); },
+  another: () => { sel = null; hint('another', 'Tap an effect to add it on top'); },
+  group: v => {
+    if (tab === 'looks') { shelf = v === 'Looks' ? 'looks' : 'mine'; return; }
+    if (v === 'Reset') { push(); doc.adj = { ...ZERO }; return; }
+    if (tab === 'effects') tool.fx = v ? FXG.find(g => g[0] === v)[1][0] : ''; else if (tab === 'light') tool.light = LTG.find(g => g[0] === v)[1][0]; else tool.adj = ADG.find(g => g[0] === v)[1][0];
+    if (v === 'Erase') hint('erase', 'Brush over the parts you want to clear');
+  },
+  fav: v => { fav = fav.includes(v) ? fav.filter(i => i !== v) : [v, ...fav]; keep.set('favourites', fav); note(fav.includes(v) ? 'Added to favourites' : 'Removed from favourites', 1600); },
+  copy: v => { push(); const y = doc.layers.find(y => y.id === +v); if (doc.layers.length >= 8) { undo.pop(); return note('You can use up to 8 layers. Remove one to add more.'); } const n = { ...y, id: uid++ }; doc.layers.splice(doc.layers.indexOf(y) + 1, 0, n); if (n.type === 'light') moveSource(n, n.lx + .06, n.ly + .04); else moveSource(n, n.x + .06, n.y + .04); sel = n.id; note('Duplicated', 1400); },
+  lower: v => { push(); const i = doc.layers.findIndex(y => y.id === +v); [doc.layers[i], doc.layers[i - 1]] = [doc.layers[i - 1], doc.layers[i]]; },
+  mine: v => { const m = mine.find(m => m.id === v); push(); preset = v; doc = { adj: { ...ZERO, ...m.adj }, look: m.look, amount: m.amount, layers: m.layers.filter(l => l.type === 'light' || FX[l.fx]).map(l => ({ ...l, id: uid++, mask: null })) }; sel = null; },
+  keep: () => { savePreset(); }, drop: v => { mine = mine.filter(m => m.id !== v); preset = ''; keep.set('presets', mine); note('Preset removed', 1600); },
+  tool: v => { tool[tab === 'effects' ? 'fx' : tab === 'light' ? 'light' : 'adj'] = v; },
   blend: v => { push(); layer().blend = v; }, fh: () => { push(); layer().fh = !layer().fh; }, fv: () => { push(); layer().fv = !layer().fv; },
-  light: v => { push(); const y = layer(); if (y?.type === 'light') { const at = [y.lx, y.ly]; Object.assign(y, LIGHTS[v]); moveSource(y, ...at); } else if (add(newLight(v))) note(LIGHTS[v].mode ? 'Drag the bright dot to move the light' : 'Rays come from the bright parts. Drag the dot to change their direction.', 3600); },
+  light: v => { push(); const y = layer(); if (y?.type === 'light') { const at = [y.lx, y.ly]; Object.assign(y, LIGHTS[v]); moveSource(y, ...at); } else if (add(newLight(v))) LIGHTS[v].mode ? hint('light', 'Drag the bright dot to move the light') : hint('rays', 'Rays come from the bright parts. Drag the dot to change their direction.', 3600); },
   newlight: () => { sel = null; },
   mode: v => { push(); layer().mode = +v; }, col: v => { push(); layer().col = v; },
-  look: v => { push(); doc.adj = { ...ZERO, ...LOOKS[v] }; doc.look = v; note(v, 1400); }, reset: () => { push(); doc.adj = { ...ZERO }; doc.look = 'Original'; },
+  look: v => { push(); doc.look = v; doc.amount = 1; },
   choose: v => { if (sel === +v) return ACT.open(v); sel = +v; }, goto: v => go(v),
   open: v => { sel = +v; tab = layer().type === 'light' ? 'light' : 'effects'; if (tab === 'effects') { cat = FX[layer().fx].cat; tool.fx = 'opacity'; } else tool.light = ''; },
   eye: v => { push(); const y = doc.layers.find(y => y.id === +v); y.on = !y.on; },
@@ -196,15 +240,15 @@ $('panel').addEventListener('input', e => {
   if (a === 'bsize') { brush.size = +i.value; { const f = frame(); ring(f.cx * f.w, f.cy * f.h); }; clearTimeout(ring.t); ring.t = setTimeout(() => $('ring').hidden = true, 700); }
   else {
     if (!sliding) { push(); sliding = true; }
-    if (a === 'col') layer().col = i.value; else if (a === 'adj') { doc.adj[v] = Math.abs(i.value) < .02 ? 0 : +i.value; doc.look = '-'; } else layer()[v] = +i.value;
+    if (a === 'col') layer().col = i.value; else if (a === 'adj') { doc.adj[v] = Math.abs(i.value) < .02 ? 0 : +i.value; } else if (a === 'amount') doc.amount = +i.value; else layer()[v] = +i.value;
     draw();
   }
-  if (i.type === 'range') { const s = a === 'fx' && [...FSL, SHARE].find(s => s[0] === v); i.nextElementSibling.textContent = (s ? s[5] : pct)(+i.value); i.style.setProperty('--p', 100 * (i.value - i.min) / (i.max - i.min) + '%'); }
+  if (i.type === 'range') { const s = a === 'fx' && FSL.find(s => s[0] === v); i.nextElementSibling.textContent = (s ? s[5] : pct)(+i.value); i.style.setProperty('--p', 100 * (i.value - i.min) / (i.max - i.min) + '%'); }
 });
-$('panel').addEventListener('change', e => { sliding = false; if (e.target.type === 'color') panel(); $('undo').disabled = !undo.length; $('redo').disabled = !redo.length; });
+$('panel').addEventListener('change', e => { sliding = false; later(); draw(); if (e.target.type === 'color') panel(); $('undo').disabled = !undo.length; $('redo').disabled = !redo.length; });
 $('tabs').addEventListener('click', e => { const t = e.target.closest('button')?.dataset.tab; if (t) go(t); });
 function go(t) {
-  tab = t; tool.fx = tool.light = '';
+  tab = t; tool.fx = tool.light = ''; note('', 1);
   const want = { effects: 'fx', light: 'light' }[t]; if (want && layer()?.type !== want) sel = doc.layers.filter(y => y.type === want).pop()?.id ?? null;
   if (t === 'crop') { fit(); setRatio(); } panel(); draw();
 }
@@ -246,7 +290,7 @@ el.addEventListener('pointermove', e => {
   g.moved = true; draw();
 });
 let tapAt = 0;
-const lift = e => { if (!pts.delete(e.pointerId)) return; $('ring').hidden = true; if (pts.size) return; if (g && !g.moved && g.kind !== 'mask' && g.kind !== 'zoom') { const t = performance.now(); if (t - tapAt < 320) { fit(); draw(); } tapAt = t; } if (g?.pushed) { $('undo').disabled = !undo.length; $('redo').disabled = !redo.length; } g = null; };
+const lift = e => { if (!pts.delete(e.pointerId)) return; $('ring').hidden = true; if (pts.size) return; if (g && !g.moved && g.kind !== 'mask' && g.kind !== 'zoom') { const t = performance.now(); if (t - tapAt < 320) { fit(); draw(); } tapAt = t; } if (g?.pushed) { $('undo').disabled = !undo.length; $('redo').disabled = !redo.length; } g = null; later(); draw(); };
 el.addEventListener('pointerup', lift); el.addEventListener('pointercancel', lift);
 el.addEventListener('wheel', e => { e.preventDefault(); const a = toUv(e.clientX, e.clientY); view.z = Math.min(12, Math.max(1, view.z * Math.exp(-e.deltaY * .002))); const b = toUv(e.clientX, e.clientY); view.x += a[0] - b[0]; view.y += a[1] - b[1]; draw(); }, { passive: false });
 
@@ -264,9 +308,9 @@ function moveAim(y, u, v) {
 }
 [['src', moveSource], ['aim', moveAim]].forEach(([i, move], k) => {
   let from = null; const n = $(i);
-  n.addEventListener('pointerdown', e => { n.setPointerCapture(e.pointerId); push(); from = { p: toUv(e.clientX, e.clientY), h: hands(layer())[k] }; });
+  n.addEventListener('pointerdown', e => { n.setPointerCapture(e.pointerId); push(); handling = true; from = { p: toUv(e.clientX, e.clientY), h: hands(layer())[k] }; });
   n.addEventListener('pointermove', e => { if (!from) return; const [u, v] = toUv(e.clientX, e.clientY); move(layer(), from.h[0] + u - from.p[0], from.h[1] + v - from.p[1]); draw(); });
-  for (const t of ['pointerup', 'pointercancel']) n.addEventListener(t, () => { if (from) { from = null; panel(); } });
+  for (const t of ['pointerup', 'pointercancel']) n.addEventListener(t, () => { if (from) { from = null; handling = false; later(); panel(); draw(); } });
   n.addEventListener('keydown', e => { const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (d) { e.preventDefault(); push(); const y = layer(), h = hands(y)[k]; move(y, h[0] + d[0] * .02, h[1] + d[1] * .02); draw(); } });
 });
 {
@@ -311,8 +355,41 @@ const peek = v => () => { if (orig !== v && doc) { orig = v; note(v ? 'Original'
 $('cmp').addEventListener('pointerdown', peek(true)); for (const t of ['pointerup', 'pointercancel', 'pointerleave', 'blur', 'keyup']) $('cmp').addEventListener(t, peek(false));
 $('cmp').addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') peek(true)(); }); $('cmp').addEventListener('contextmenu', e => e.preventDefault());
 $('close').onclick = leave;
-function home() { document.body.dataset.screen = 'home'; photo = doc = null; undo = []; redo = []; sel = null; dirty = false; }
-function leave() { if (!dirty) return home(); dialog('<h2>Close this photo?</h2><p>Edits you haven’t saved will be lost.</p>' + acts(['go', 'bin', 'Close without saving'], ['stay', 'keep', 'Keep editing', 'Keep editing']), (b, d) => { d.close(); if (b.dataset.v === 'go') home(); }); }
+async function home() { document.body.dataset.screen = 'home'; photo = doc = null; undo = []; redo = []; sel = null; dirty = false; recent(); }
+async function leave() { clearTimeout(later.t); if (dirty) { note('Keeping your edit…', 0); await saveDraft(); note('', 1); } home(); }
+
+// ---------- your edit is kept as you go ----------
+function later() { clearTimeout(later.t); later.t = setTimeout(() => { if (g || sliding || handling) later(); else saveDraft(); }, 1200); }
+async function picture(max) { const k = max / Math.max(photo.width, photo.height); return (await eng.render(shown(doc), Math.round(photo.width * k), Math.round(photo.height * k), () => {})).toDataURL('image/jpeg', .82); }
+async function saveDraft() {
+  if (!doc || !dirty) return; clearTimeout(later.t);
+  const id = draft, src = photo, d = snap().doc, n = uid; dirty = false;
+  try {
+    const layers = await Promise.all(d.layers.map(async l => ({ ...l, mask: l.mask ? await drafts.file(l.mask, l.mask.c, 'image/png') : null })));
+    const file = await drafts.file(src, src, 'image/jpeg', .97), thumb = photo === src && !$('dlg').dataset.busy ? await picture(320) : '';
+    await drafts.save({ id, at: Date.now(), thumb, photo: file, doc: { ...d, layers }, uid: n });
+  } catch (x) { console.error(x); if (draft === id) dirty = true; if (!saveDraft.told) { saveDraft.told = true; note('This edit can’t be kept for later. Your phone may be low on storage.', 4000); } }
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) saveDraft(); });
+async function recent() {
+  let l = []; try { l = await drafts.list(); } catch (x) { console.error(x); }
+  $('recent').hidden = !l.length; $('recent').innerHTML = l.length ? `<h2>Continue editing</h2><div>${l.map(e => `<div class="past"><button data-id="${e.id}" aria-label="Open edit from ${new Date(e.at).toLocaleString()}">${e.thumb ? `<img src="${e.thumb}" alt="">` : ''}</button><button class="x" data-x="${e.id}" aria-label="Remove this edit">${ic('close')}</button></div>`).join('')}</div>` : '';
+  recent.list = l;
+}
+$('recent').onclick = async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.x) return dialog('<h2>Remove this edit?</h2><p>Photos already saved to your gallery stay there.</p>' + acts(['no', 'close', 'Cancel'], ['go', 'bin', 'Remove', 'Remove']), async (c, d) => { d.close(); if (c.dataset.v === 'go') { await drafts.remove(b.dataset.x); recent(); } });
+  const r = recent.list.find(r => r.id === b.dataset.id);
+  try {
+    const c = await viaImage(r.photo), layers = await Promise.all(r.doc.layers.map(async l => { if (!l.mask) return l; const m = await viaImage(l.mask); return { ...l, mask: { c: m, v: 0 } }; }));
+    start(c, r.id); doc = { ...r.doc, adj: { ...ZERO, ...r.doc.adj }, layers: layers.filter(l => l.type === 'light' || FX[l.fx]) }; uid = r.uid; sel = doc.layers.filter(y => y.type === 'fx').pop()?.id ?? null; panel(); draw();
+  } catch (x) { console.error(x); dialog('<h2>Couldn’t open that edit</h2><p>It may be damaged. You can remove it and start again.</p>' + OK, (b, d) => d.close()); }
+};
+async function savePreset() {
+  if (!doc.layers.length && doc.look === 'Original' && !Object.values(doc.adj).some(Boolean)) return note('Add an effect, light or look first');
+  const n = Math.max(0, ...mine.map(m => +(m.name.match(/\d+$/) || 0))) + 1, d = snap().doc, m = { id: 'p' + Date.now(), name: 'Preset ' + n, thumb: await picture(150), adj: d.adj, look: d.look, amount: d.amount, layers: d.layers.map(l => ({ ...l, mask: null })) };
+  mine = [m, ...mine]; preset = m.id; note(keep.set('presets', mine) ? m.name + ' saved' : 'There’s no room to save this preset', 1800); panel(); draw();
+}
 
 $('save').onclick = () => {
   const L = Math.max(photo.width, photo.height), sizes = [[L, 'Full'], [2048, 'Medium'], [1080, 'Small']].filter((s, i) => !i || s[0] < L); let size = L, type = 'jpeg', url;
@@ -324,9 +401,9 @@ $('save').onclick = () => {
     if (v !== 'go') return;
     d.dataset.busy = 1; d.innerHTML = '<h2>Saving…</h2><progress max="1" value="0"></progress>'; d.onclick = null;
     try {
-      const out = await eng.render(doc, Math.round(photo.width * size / L), Math.round(photo.height * size / L), p => { const g = d.querySelector('progress'); if (g) g.value = p * .9; });
+      const out = await eng.render(shown(doc), Math.round(photo.width * size / L), Math.round(photo.height * size / L), p => { const g = d.querySelector('progress'); if (g) g.value = p * .9; });
       const blob = await new Promise((r, x) => out.toBlob(b => b ? r(b) : x(new Error('memory')), 'image/' + type, .95));
-      const ref = await device.save(blob, `Beamly_${stamp()}.${type === 'png' ? 'png' : 'jpg'}`, blob.type); dirty = false; url = URL.createObjectURL(blob); delete d.dataset.busy;
+      const ref = await device.save(blob, `Beamly_${stamp()}.${type === 'png' ? 'png' : 'jpg'}`, blob.type); url = URL.createObjectURL(blob); delete d.dataset.busy;
       dialog(`<h2>Saved</h2><img src="${url}" alt="Your finished photo"><p>${device.native ? 'It’s in your gallery, in the Beamly album.' : 'It’s in your downloads.'}</p>` + acts(...(device.canShare(ref) ? [['share', 'share', 'Share']] : []), ['ok', 'done', 'Done', 'Done']), (b, d) => { if (b.dataset.v === 'share') device.share(ref, blob); else { d.close(); URL.revokeObjectURL(url); } });
     } catch (x) { console.error(x); delete d.dataset.busy; dialog(`<h2>Couldn’t save</h2><p>${x.message === 'storage' ? 'Your phone may be out of storage. Free up some space and try again.' : 'Your phone ran out of memory. Close other apps, or choose a smaller size.'}</p>` + OK, (b, d) => d.close()); }
     draw();
@@ -337,6 +414,7 @@ const stamp = () => { const d = new Date(), p = n => String(n).padStart(2, '0');
 
 // ---------- opening photos ----------
 let decoded = '';
+const opening = async f => { clearTimeout(later.t); await saveDraft(); await open(f); };
 const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d', { willReadFrequently: true }); return c; };
 function paper(img, w, h) { const k = Math.min(1, eng.max / Math.max(w, h)), c = canvas(Math.round(w * k), Math.round(h * k)), x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(img, 0, 0, c.width, c.height); return c; }
 function blank(c) { const t = canvas(24, 24), x = t.getContext('2d'); x.drawImage(c, 0, 0, 24, 24); const d = x.getImageData(0, 0, 24, 24).data; for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] > 12) return false; return true; }
@@ -349,25 +427,26 @@ async function open(file) {
     if (!c) throw err; start(c);
   } catch (x) { console.error(x); dialog('<h2>Couldn’t open that photo</h2><p>Try a JPG, PNG or WebP picture.</p>' + OK, (b, d) => d.close()); }
 }
-function start(c) {
-  photo = c; doc = { adj: { ...ZERO }, look: 'Original', layers: [] }; undo = []; redo = []; sel = null; dirty = false; tab = 'effects'; tool = {}; fit();
+function start(c, id = 'e' + Date.now()) {
+  draft = id; preset = ''; pace = 1;
+  photo = c; doc = { adj: { ...ZERO }, look: 'Original', amount: 1, layers: [] }; undo = []; redo = []; sel = null; dirty = false; tab = 'effects'; tool = {}; fit();
   if (!eng.setPhoto(c)) dialog('<h2>Photo didn’t draw</h2><p>Please send this to the developer:</p><small>' + esc(`${eng.info.gpu}, max ${eng.info.max}, ${eng.info.photo}. ${decoded}`) + '</small>' + OK, (b, d) => d.close());
   makeThumb(); document.body.dataset.screen = 'edit'; panel(); draw();
 }
-$('open').onclick = () => $('file').click(); $('file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) open(f); };
+$('open').onclick = () => $('file').click(); $('file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) opening(f); };
 $('sample').onclick = () => start(samplePhoto());
-$('about').onclick = () => dialog('<h2>About Beamly</h2><p>Beamly works entirely on your phone. It has no internet access, no ads and no accounts, and it never collects or uploads your photos.</p><p>It opens only the photos you choose. Saved copies go to the Beamly album in your gallery, without location details.</p><p>Every effect in Beamly was made for this app. The fonts are Unbounded and Figtree, used under the SIL Open Font License. Icons are by Lucide.</p><small>' + esc(`Graphics: ${eng?.info.gpu || 'none'}. Last photo: ${eng?.info.photo || 'none'}. ${decoded}`) + '</small>' + OK, (b, d) => d.close());
+$('about').onclick = () => dialog('<h2>About Beamly</h2><p>Beamly works entirely on your phone. It has no internet access, no ads and no accounts, and it never collects or uploads your photos.</p><p>It opens only the photos you choose. Saved copies go to the Beamly album in your gallery, without location details.</p><p>Your last 8 edits are kept inside the app so you can carry on later. Remove them from the home screen at any time.</p><p>Every effect in Beamly was made for this app. The fonts are Unbounded and Figtree, used under the SIL Open Font License. Icons are by Lucide.</p><small>' + esc(`Graphics: ${eng?.info.gpu || 'none'}. Last photo: ${eng?.info.photo || 'none'}. ${decoded}`) + '</small>' + OK, (b, d) => d.close());
 
 // Android calls these.
 window.beamlyBack = () => {
   const d = $('dlg'); if (d.open) { if (!d.dataset.busy) d.close(); return true; }
   if (document.body.dataset.screen !== 'edit') return false;
-  if (tool.fx || tool.light) { tool.fx = tool.light = ''; panel(); draw(); return true; } leave(); return true;
+  if (tab === 'effects' && tool.fx) { tool.fx = tool.light = ''; panel(); draw(); return true; } leave(); return true;
 };
 window.beamlyInsets = (t, r, b, l) => { for (const [k, v] of Object.entries({ t, r, b, l })) document.documentElement.style.setProperty('--' + k, v + 'px'); draw(); };
-window.beamlyIncoming = async () => { if (photo && dirty) return note('Save or close this photo first, then share again', 4000); const b = await device.incoming(); if (b) { if ($('dlg').open) $('dlg').close(); open(b); } };
+window.beamlyIncoming = async () => { const b = await device.incoming(); if (b) { if ($('dlg').open) $('dlg').close(); opening(b); } };
 
 new ResizeObserver(draw).observe(el);
 device.insets()?.split(',').length === 4 && window.beamlyInsets(...device.insets().split(',').map(Number));
-try { eng = new Engine($('gl'), bad => { if (bad) note('That effect couldn’t be loaded'); draw(); }); window.beamlyIncoming(); }
+try { eng = new Engine($('gl'), bad => { if (bad) note('That effect couldn’t be loaded'); draw(); }); recent(); window.beamlyIncoming(); }
 catch (x) { console.error(x); $('open').disabled = $('sample').disabled = true; dialog('<h2>Beamly can’t start</h2><p>Update “Android System WebView” and Chrome in the Play Store, then open Beamly again.</p>' + OK, (b, d) => d.close()); }

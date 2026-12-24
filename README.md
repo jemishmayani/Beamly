@@ -10,6 +10,7 @@ An Android photo editor that adds light, weather and atmosphere. It works offlin
 - Light volume: place a light in the photo, aim it, and let dark objects block it
 - Up to 8 layers, each with strength, size, rotation, colour, blur, blend mode and an eraser
 - 11 looks, 11 adjustments, crop, rotate, flip, undo and redo
+- Edits are kept as you go (last 8), with favourites and your own presets
 - Saves JPG or PNG, up to 4096 pixels on the long side
 
 ## Get the app from GitHub

@@ -164,16 +164,16 @@ export class Engine {
   }
 
   // Runs every layer over one region. Leaves the result in this.buf[returned index].
-  compose(doc, region, flip, get) {
+  compose(doc, region, flip, get, steps = 72) {
     this.pass('BASE', this.buf[0], region, flip, doc.adj, { photo: this.photo }); let i = 0;
     for (const y of doc.layers) {
       if (!y.on) continue;
       const under = this.buf[i].t, mask = this.maskTex(y.mask);
-      if (y.type === 'light') this.pass('LIGHT', this.buf[1 - i], region, flip, { ...y, light: [y.lx, y.ly], aim: [y.ax, y.ay], colour: hex(y.col), level: this.level(y.bright ?? .35) }, { under, photo: this.photo, mask });
+      if (y.type === 'light') this.pass('LIGHT', this.buf[1 - i], region, flip, { ...y, steps, light: [y.lx, y.ly], aim: [y.ax, y.ay], colour: hex(y.col), level: this.level(y.bright ?? .35) }, { under, photo: this.photo, mask });
       else {
         const t = get(y); if (!t) continue;
         this.pass('EFFECT', this.buf[1 - i], region, flip, {
-          opacity: y.opacity, scale: y.scale, angle: y.angle, hue: y.hue * Math.PI, sat: y.sat, bright: y.bright, blur: y.blur, pos: [y.x, y.y], pivot: FX[y.fx].pivot,
+          steps, adapt: y.adapt ?? .7, opacity: y.opacity, scale: y.scale, angle: y.angle, hue: y.hue * Math.PI, sat: y.sat, bright: y.bright, blur: y.blur, pos: [y.x, y.y], pivot: FX[y.fx].pivot,
           mirror: [y.fh ? -1 : 1, y.fv ? -1 : 1], blend: BLEND[y.blend], cover: Math.max(1, this.w / this.h / .75) * FX[y.fx].size, edge: FX[y.fx].edge, live: FX[y.fx].cat === 'sun_rays' ? 1 : 0, level: this.level(y.share ?? .35),
         }, { under, tex: t, mask, photo: this.photo });
       }
@@ -184,7 +184,7 @@ export class Engine {
 
   // Draws the visible region. Effects that are still loading appear as soon as they arrive.
   // glass: panels to draw, as [left, top, width, height] in canvas pixels.
-  draw(doc, region, w, h, full, glass, dpr) {
+  draw(doc, region, w, h, full, glass, dpr, steps) {
     if (this.lost || !this.photo) return;
     if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
     this.resize(w, h);
@@ -195,7 +195,7 @@ export class Engine {
       if (!want) this.load(y.fx, sharp).then(() => this.onReady(), () => this.onReady(y.fx));
       return this.tex.get(y.fx)?.t || this.tex.get(y.fx + '@full')?.t;
     };
-    const i = this.compose(doc, region, 1, get), gl = this.gl, back = this.buf[1 - i], g = {};
+    const i = this.compose(doc, region, 1, get, steps), gl = this.gl, back = this.buf[1 - i], g = {};
     this.pass('AMBIENT', back, region, 1, {}, { under: this.buf[i].t, photo: this.photo });
     gl.bindTexture(gl.TEXTURE_2D, back.t); gl.generateMipmap(gl.TEXTURE_2D);
     for (let k = 0; k < 6; k++) { const r = glass[k]; g['g' + k] = r ? [r[0] + r[2] / 2, r[1] + r[3] / 2, r[2] / 2, r[3] / 2] : [0, 0, 0, 0]; }

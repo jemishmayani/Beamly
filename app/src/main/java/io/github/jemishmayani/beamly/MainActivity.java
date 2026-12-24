@@ -74,6 +74,7 @@ public class MainActivity extends Activity {
 
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true); // recent edits, favourites and presets, kept inside the app
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(true); // lets the page read the photo the person picked
         s.setTextZoom(100);

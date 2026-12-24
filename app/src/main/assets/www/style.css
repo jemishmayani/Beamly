@@ -22,6 +22,8 @@ svg.ic{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.9;str
 .orb svg.ic,.wide svg.ic{width:27px;height:27px}
 #about{position:absolute;top:calc(var(--t) + 14px);right:calc(var(--r) + 16px);width:52px;height:52px}
 #about svg.ic{width:23px;height:23px}
+#home::after{content:"";position:absolute;inset:auto 0 0;height:62%;background:linear-gradient(transparent,#101316e0 46%,#101316)}
+#intro{z-index:1}#recent{min-width:0}
 #intro{position:absolute;left:calc(var(--l) + 22px);right:calc(var(--r) + 22px);bottom:calc(var(--b) + 26px);max-width:480px;display:grid;gap:20px}
 h1{font:600 clamp(48px,16vw,78px)/1 Unbounded,sans-serif;letter-spacing:-.03em;margin:0;color:var(--cream)}
 #intro>div{display:flex;gap:12px}
@@ -42,7 +44,7 @@ header .lens{display:flex;pointer-events:auto}
 #src::before{background:radial-gradient(circle at 35% 28%,#fff,var(--sun) 62%);inset:10px}
 .dot{transition:opacity .15s}.dot:active{opacity:.35}
 #ring{position:absolute;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 1px #0009;pointer-events:none;transform:translate(-50%,-50%)}
-#note{position:absolute;left:50%;bottom:calc(var(--b) + 232px);transform:translateX(-50%);background:#12181eb8;border:1px solid #fff3;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border-radius:20px;padding:8px 16px;font-size:15px;pointer-events:none;width:max-content;max-width:86%;text-align:center}
+#note{position:absolute;left:50%;bottom:calc(var(--b) + 276px);transform:translateX(-50%);background:#12181eb8;border:1px solid #fff3;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border-radius:20px;padding:8px 16px;font-size:15px;pointer-events:none;width:max-content;max-width:86%;text-align:center}
 #tip{position:fixed;z-index:5;background:#eef3f8f2;color:#121a22;font-weight:600;font-size:15px;border-radius:16px;padding:7px 14px;pointer-events:none;box-shadow:0 6px 20px #0008;white-space:nowrap}
 #note:empty{display:none}
 #crop{position:absolute;box-shadow:0 0 0 4000px #0009;border:1.5px solid #fff;touch-action:none}
@@ -53,15 +55,33 @@ header .lens{display:flex;pointer-events:auto}
 
 #panel,#tabs{position:absolute;left:calc(var(--l) + 12px);right:calc(var(--r) + 12px)}
 #tabs{bottom:calc(var(--b) + 10px);height:58px;display:flex;justify-content:space-between;align-items:center;padding:0 6px}
-#panel{bottom:calc(var(--b) + 78px);height:140px;display:flex;flex-direction:column;justify-content:space-evenly;padding:6px 0;overflow:hidden}
-.row{display:flex;gap:4px;overflow-x:auto;padding:0 10px;scrollbar-width:none;flex:none;align-items:center;-webkit-mask:linear-gradient(90deg,transparent,#000 14px calc(100% - 14px),transparent);mask:linear-gradient(90deg,transparent,#000 14px calc(100% - 14px),transparent)}
+#panel{bottom:calc(var(--b) + 78px);min-height:178px;display:flex;flex-direction:column;justify-content:center;gap:4px;padding:8px 0;overflow:hidden}
+.row{display:flex;gap:2px;overflow-x:auto;padding:0 10px;scrollbar-width:none;flex:none;align-items:center;-webkit-mask:linear-gradient(90deg,transparent,#000 14px calc(100% - 14px),transparent);mask:linear-gradient(90deg,transparent,#000 14px calc(100% - 14px),transparent)}
 .row::-webkit-scrollbar{display:none}
 .row>*{flex:none}
 /* A tool. Always a word. */
-.t{min-width:46px;height:46px;border-radius:23px;display:inline-flex;align-items:center;justify-content:center;padding:0 13px;font-size:15px;white-space:nowrap;color:var(--dim);position:relative}
+.t{min-width:46px;height:46px;border-radius:23px;display:inline-flex;align-items:center;justify-content:center;padding:0 11px;font-size:15px;white-space:nowrap;color:var(--dim);position:relative}
 .t[aria-pressed=true],.t[aria-selected=true]{color:#fff;background:linear-gradient(160deg,#fff6,#fff2 60%,#fff3);box-shadow:inset 0 1px 1px #fffa,inset 0 -1px 1px #fff4,0 2px 8px #0003}
 .t.hot{color:var(--hi)}
 .t.on::after{content:"";position:absolute;right:8px;top:8px;width:6px;height:6px;border-radius:50%;background:var(--sun)}
+/* Groups of tools: one tidy strip that always fits the screen. */
+.seg{display:flex;margin:0 10px 2px;background:#0003;border-radius:20px;padding:3px;box-shadow:inset 0 1px 3px #0005;flex:none}
+.seg button{flex:1 1 auto;height:38px;border-radius:17px;font-size:clamp(12.5px,3.6vw,14.5px);color:var(--dim);padding:0 2px;white-space:nowrap}
+.seg button[aria-pressed=true]{color:#fff;font-weight:600;background:linear-gradient(160deg,#fff5,#fff2);box-shadow:inset 0 1px 1px #fff9}
+.card{width:82px;margin:0 3px;font-size:13px;line-height:1.2;color:var(--dim)}
+.card div{height:82px;border-radius:18px;overflow:hidden;position:relative;background-size:cover;background-position:center;box-shadow:0 1px 5px #0005}
+.card img{width:100%;height:100%;object-fit:cover;display:block}
+.card div::after{content:"";position:absolute;inset:0;border-radius:18px;box-shadow:inset 0 1px 1px #fff9,inset 0 0 0 1px #fff3}
+.card span{display:block;margin-top:5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card[aria-pressed=true]{color:#fff}.card[aria-pressed=true] div::after{box-shadow:inset 0 0 0 3px var(--sun),inset 0 0 0 4px #fff8}
+.empty{margin:4px 22px;font-size:15px;color:var(--dim)}
+#recent h2{font-size:15px;font-weight:600;margin:0 0 8px;color:var(--cream)}
+#recent>div{display:flex;gap:10px;overflow-x:auto;scrollbar-width:none;margin:0 -22px;padding:0 22px}#recent>div::-webkit-scrollbar{display:none}
+.past{position:relative;flex:none}
+.past button:first-child{width:92px;height:118px;border-radius:22px;overflow:hidden;background:#fff2;box-shadow:0 6px 18px #0006;display:block}
+.past img{width:100%;height:100%;object-fit:cover;display:block}
+.past .x{position:absolute;right:-2px;top:-2px;width:44px;height:44px;display:grid;place-items:center}
+.past .x svg{width:26px;height:26px;padding:6px;border-radius:50%;background:#0b0f13b8;stroke-width:2.6}
 .gap{width:1px;height:24px;background:#fff4;margin:0 4px}
 .th{width:62px;height:62px;border-radius:18px;overflow:hidden;background-size:cover;background-position:center;position:relative;margin:0 2px;box-shadow:0 1px 5px #0005}
 .th img{width:100%;height:100%;object-fit:cover;display:block}

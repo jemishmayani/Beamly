@@ -13,6 +13,9 @@ EDGE = dict(light_volume=(0, 0), light_leaks=(0, 0), sun_rays=(0, 0), lens_flare
 SIZE = dict(light_volume=1.7, sun_rays=2.3, lens_flares=1.7, lightning=1.7, aurora=1.7, glass_prism=1.7, light_leaks=2.3)
 SPOTS = [(-.42, -.18), (.42, -.10), (.06, -.44), (-.05, .44), (-.44, .16), (.44, .20), (-.32, -.40), (.36, .40), (.34, -.40), (-.36, .38)]
 
+# Fine effects are shown closer up in the picker, so each one can be told apart.
+CLOSE = dict(rain=2.8, snow=2.4, film_dust=2.4, water_drops=2, stars=2.2, falling=1.6, embers=1.9, bokeh=1.3)
+
 
 def one(e):
     im = Image.open(os.path.join(LIB, e["file"]))
@@ -27,7 +30,11 @@ def one(e):
     t = im.resize((420, 560), Image.LANCZOS)     # the thumbnail shows the effect as it first lands on a photo
     if size > 1:
         t = t.transform((420, 560), Image.AFFINE, (1 / size, 0, 420 * (pivot[0] - px / size), 0, 1 / size, 560 * (pivot[1] - py / size)), Image.BICUBIC)
-    t.resize((210, 280), Image.LANCZOS).save(f"{WWW}/th/{key}.webp", quality=78, method=4)
+    if e["category"] in CLOSE:
+        z = CLOSE[e["category"]]
+        t = im.resize((round(420 * z), round(560 * z)), Image.LANCZOS).crop((round(210 * z) - 210, round(280 * z) - 280, round(210 * z) + 210, round(280 * z) + 280))
+    r = 210
+    t.crop((int(210 - r), int(280 - r), int(210 + r), int(280 + r))).resize((216, 216), Image.LANCZOS).save(f"{WWW}/th/{key}.webp", quality=78, method=4)
     edge = (4, 4) if e["name"] in ("blinds", "light_slits") else (3, 3) if e["name"] in ("window", "soft_window") else EDGE.get(e["category"], (1, 1))
     return dict(id=key, cat=e["category"], name=e["name"].replace("_", " ").capitalize(), blend=e["blend"], size=size, at=[round(v, 4) for v in at], pivot=[round(v, 4) for v in pivot], edge=edge)
 

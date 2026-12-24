@@ -20,18 +20,19 @@ float luma(vec3 c){ return dot(c, vec3(.299, .587, .114)); }
 // Rays that come out of the photo itself. From each point, look back towards the source and gather
 // only what is bright enough on the way. Dark parts give no light at all.
 const EMIT = `
+uniform int steps;                                                                       // fewer while a finger is moving
 vec3 emitted(sampler2D pic, vec2 from, vec2 source, float level, float far, float softness){
   vec2 k = vec2(size.x / size.y, 1.); float path = length((source - from) * k), sum = 0.; vec3 s = vec3(0.);
   float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));   // even, fine-grained offset
   float lod = log2(max(size.x, size.y) / 900.) + mix(.6, 2.6, softness);
-  for (int i = 0; i < 72; i++) {
-    float t = (float(i) + j) / 72.; t *= t;                                              // closer samples near the point
+  for (int i = 0; i < steps; i++) {
+    float t = (float(i) + j) / float(steps); t *= t;                                              // closer samples near the point
     vec2 q = mix(from, source, t); if (q.x < 0. || q.y < 0. || q.x > 1. || q.y > 1.) continue;
     vec3 c = textureLod(pic, q, lod).rgb;
     float w = exp(-t * path / far) * 2. * sqrt(t) * path;
     s += c * smoothstep(level - .05, level + .09, luma(c)) * w;
   }
-  return s / 72.;
+  return s / float(steps);
 }
 `;
 
@@ -66,7 +67,7 @@ void main(){
 export const EFFECT = HEAD + EMIT + `
 uniform sampler2D under, tex, mask, photo;
 uniform float live, level; // live: sun rays, lit by the bright parts of the photo
-uniform float opacity, scale, angle, hue, sat, bright, blur, cover;
+uniform float opacity, scale, angle, hue, sat, bright, blur, cover, adapt;
 uniform vec2 pos, pivot, mirror; // pos: the source in the photo. pivot: the same point in the effect.
 uniform ivec2 edge;       // across, down: 0 nothing, 1 repeat, 2 mirror, 3 carry the edge on, 4 repeat exactly
 uniform int blend;
@@ -114,13 +115,24 @@ void main(){
   if (hue != 0.) c = clamp(turn(c, hue), 0., 1.);
   c = mix(vec3(luma(c)), c, sat);
   if (live > .5) { vec3 e = emitted(photo, uv, pos, level, .42 * scale, .35); c *= 1. - exp(-e * 11.); c *= 1.5; }
+  // Light can't show against something already bright. So where the photo is bright, it is shaded a
+  // little around the effect, the way a real sky dulls behind rain or a flare.
+  vec3 under2 = b;
+  if (adapt > 0. && (blend == 0 || blend == 3)) {
+    float near = luma(textureLod(photo, uv, log2(max(size.x, size.y) / 24.)).rgb), halo = 0.;
+    float day = smoothstep(.32, .8, near) * (1. - smoothstep(.05, .2, luma(texture(photo, uv).rgb) - near));   // the sun and lamps keep their own light
+    if (edge.x != 0 || (t.x >= 0. && t.y >= 0. && t.x <= 1. && t.y <= 1.)) halo = max(luma(textureLod(tex, t, log2(float(textureSize(tex, 0).y) / 90.)).rgb), luma(c) * .5);
+    if (live > .5) halo = luma(c);
+    under2 = b * (1. - adapt * day * (edge.x == 0 ? min(1.1 * halo, .3) : min(.22 + 1.7 * halo, .62)));
+    c *= 1. + adapt * day * .7;
+  }
   vec3 r;
   if (blend == 1) { c = clamp(1. - (1. - c) * bright, 0., 1.); r = b * c; }                       // multiply
   else {
     c = min(c * bright, 1.);
-    if (blend == 0) r = 1. - (1. - b) * (1. - c);                                                 // screen
+    if (blend == 0) r = 1. - (1. - under2) * (1. - c);                                                 // screen
     else if (blend == 2) r = c;                                                                   // normal
-    else if (blend == 3) r = min(b + c, 1.);                                                      // add
+    else if (blend == 3) r = min(under2 + c, 1.);                                                      // add
     else if (blend == 4) r = mix(2. * b * c, 1. - 2. * (1. - b) * (1. - c), step(.5, b));         // overlay
     else r = mix(b - (1. - 2. * c) * b * (1. - b), b + (2. * c - 1.) * (sqrt(b) - b), step(.5, c)); // soft light
   }

@@ -23,6 +23,8 @@ FULL CONTROL
 • Erase an effect from faces or anywhere else
 • Looks, colour adjustments, crop and rotate
 • Undo and redo
+• Your last 8 edits are kept, so you can carry on later
+• Favourites and your own presets
 
 SHARP RESULTS
 Zoom in and effects redraw in detail. Save as JPG or PNG, up to 4096 pixels.
