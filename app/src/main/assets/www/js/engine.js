@@ -22,7 +22,7 @@ export class Engine {
     const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    this.buf = null; this.bw = this.bh = 0;
+    this.buf = this.past = this.tile = null; this.bw = this.bh = 0; this.at = -1; this.shows ||= 0;
     const dbg = gl.getExtension('WEBGL_debug_renderer_info');
     this.info = { gpu: String(gl.getParameter(dbg ? dbg.UNMASKED_RENDERER_WEBGL : gl.RENDERER)), max: gl.getParameter(gl.MAX_TEXTURE_SIZE), photo: '' };
     this.white = this.texture(); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255]));
@@ -52,16 +52,22 @@ export class Engine {
   }
 
   // Storage is fixed before a texture is attached or filled. Some phone drivers fail otherwise.
+  free(b) { if (b) { this.gl.deleteFramebuffer(b.f); this.gl.deleteTexture(b.t); } }
+  target(w, h) {
+    const gl = this.gl, t = this.texture(0, true), f = gl.createFramebuffer();
+    gl.texStorage2D(gl.TEXTURE_2D, levels(w, h), gl.RGBA8, w, h);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+    return { t, f };
+  }
   resize(w, h) {
     if (this.buf && this.bw === w && this.bh === h) return;
-    const gl = this.gl; this.bw = w; this.bh = h;
-    for (const b of this.buf || []) { gl.deleteFramebuffer(b.f); gl.deleteTexture(b.t); }
-    this.buf = [0, 1].map(() => {
-      const t = this.texture(0, true), f = gl.createFramebuffer();
-      gl.texStorage2D(gl.TEXTURE_2D, levels(w, h), gl.RGBA8, w, h);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
-      return { t, f };
-    });
+    for (const b of this.buf || []) this.free(b);
+    this.bw = w; this.bh = h; this.buf = [0, 1].map(() => this.target(w, h));
+  }
+  // Works in buffers of its own, so saving and little pictures never disturb the one on screen.
+  aside(w, h, work) {
+    const big = [this.buf, this.bw, this.bh]; [this.buf, this.bw, this.bh] = this.tile || [null, 0, 0];
+    try { this.resize(w, h); return work(); } finally { this.tile = [this.buf, this.bw, this.bh]; [this.buf, this.bw, this.bh] = big; }
   }
 
   // Sends plain pixels in strips. Handing a canvas straight to WebGL gives a black picture on some phones.
@@ -204,10 +210,10 @@ export class Engine {
   }
 
   // Draws the visible region. Effects that are still loading appear as soon as they arrive.
-  draw(doc, region, w, h, full, steps) {
+  draw(doc, region, w, h, full, steps, soft) {
     if (this.lost || !this.photo) return;
     if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
-    this.resize(w, h);
+    if (!this.buf || this.bw !== w || this.bh !== h) { this.resize(w, h); this.free(this.past); this.past = null; this.at = -1; }
     const ids = new Set(doc.layers.filter(y => y.fx).map(y => y.fx)), sharp = full && ids.size <= 3;
     const get = y => {
       const want = this.tex.get(y.fx + (sharp ? '@full' : ''));
@@ -215,23 +221,46 @@ export class Engine {
       if (!want) this.load(y.fx, sharp).then(() => this.onReady(), () => this.onReady(y.fx));
       return this.tex.get(y.fx)?.t || this.tex.get(y.fx + '@full')?.t;
     };
-    this.pass('SHOW', null, region, 1, {}, { under: this.buf[this.compose(doc, region, 1, get, steps)].t });
+    // A change of effect fades in over the picture that was there. Only the last, cheap step runs again for each frame of the fade.
+    const same = soft && this.at >= 0 && this.seen?.every((v, i) => Math.abs(v - region[i]) < 1e-6), n = ++this.shows;
+    if (same) { this.past ||= this.target(w, h); [this.past, this.buf[this.at]] = [this.buf[this.at], this.past]; }
+    this.at = this.compose(doc, region, 1, get, steps); this.seen = region;
+    const t0 = performance.now(), step = () => {
+      if (n !== this.shows || this.lost || this.at < 0) return; const t = same ? Math.min(1, (performance.now() - t0) / 240) : 1;
+      this.pass('SHOW', null, region, 1, { mixed: t * (2 - t) }, { under: this.buf[this.at].t, was: (same ? this.past : this.buf[this.at]).t }); if (t < 1) requestAnimationFrame(step);
+    }; step();
     if (!sharp) for (const k of [...this.tex.keys()]) if (k.endsWith('@full') && this.tex.get(k).t && this.tex.get(k.slice(0, -5))?.t) this.drop(k);
     this.trim(ids);
   }
 
+  // Four true-size pieces of the finished picture, enough to tell how large the saved file will be.
+  async sample(doc, W, H) {
+    const gl = this.gl, w = Math.min(512, W >> 1), h = Math.min(512, H >> 1), out = document.createElement('canvas'), x = out.getContext('2d', { willReadFrequently: true });
+    for (const y of doc.layers) if (y.on && y.fx) await this.load(y.fx, false);
+    out.width = w * 2; out.height = h * 2; const px = new Uint8Array(w * h * 4);
+    try {
+      for (let n = 0; n < 4; n++) {
+        const a = n & 1, b = n >> 1, l = (W * (a + .5) - w) / 2 | 0, t = (H * (b + .5) - h) / 2 | 0;
+        this.aside(w, h, () => { gl.bindFramebuffer(gl.FRAMEBUFFER, this.buf[this.compose(doc, [l / W, t / H, w / W, h / H], -1, y => this.tex.get(y.fx)?.t)].f); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px); });
+        x.putImageData(new ImageData(new Uint8ClampedArray(px), w, h), a * w, b * h); await new Promise(r => setTimeout(r));
+      }
+    } finally { gl.bindFramebuffer(gl.FRAMEBUFFER, null); }
+    return out;
+  }
+
   // Saves in tiles, so a 16-megapixel photo never needs one huge buffer.
   async render(doc, W, H, progress) {
-    const gl = this.gl, T = 1024, out = document.createElement('canvas'), x = out.getContext('2d', { willReadFrequently: true }), layers = doc.layers.filter(y => y.on && y.fx), ids = [...new Set(layers.map(y => y.fx))];
+    const gl = this.gl, T = Math.min(1024, Math.max(W, H, 64)), out = document.createElement('canvas'), x = out.getContext('2d', { willReadFrequently: true }), layers = doc.layers.filter(y => y.on && y.fx), ids = [...new Set(layers.map(y => y.fx))];
     out.width = W; out.height = H;
     const full = ids.length <= 3 && Math.max(W, H) > 2048;
     for (const id of ids) await this.load(id, full);
     const px = new Uint8Array(T * T * 4), n = Math.ceil(W / T) * Math.ceil(H / T); let k = 0;
     try {
       for (let ty = 0; ty < H; ty += T) for (let tx = 0; tx < W; tx += T) {
-        this.resize(T, T);
-        const i = this.compose(doc, [tx / W, ty / H, T / W, T / H], -1, y => this.tex.get(y.fx + (full ? '@full' : ''))?.t);
-        gl.bindFramebuffer(gl.FRAMEBUFFER, this.buf[i].f); gl.readPixels(0, 0, T, T, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        this.aside(T, T, () => {
+          const i = this.compose(doc, [tx / W, ty / H, T / W, T / H], -1, y => this.tex.get(y.fx + (full ? '@full' : ''))?.t);
+          gl.bindFramebuffer(gl.FRAMEBUFFER, this.buf[i].f); gl.readPixels(0, 0, T, T, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        });
         if (this.lost || gl.isContextLost()) throw new Error('memory');
         x.putImageData(new ImageData(new Uint8ClampedArray(px), T, T), tx, ty);
         progress(++k / n); await new Promise(r => setTimeout(r));

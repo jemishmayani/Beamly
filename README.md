@@ -12,7 +12,7 @@ An Android photo editor that adds light, weather and atmosphere. It works offlin
 - 11 looks, 11 adjustments, crop, rotate, flip, undo and redo
 - Behind person: effects can pass behind people, found on the phone itself without internet
 - Edits are kept as you go (last 8), with favourites and your own presets
-- Saves JPG or PNG, up to 4096 pixels on the long side
+- Saves JPG, PNG or WebP at the size and quality you choose, up to 4096 pixels on the long side
 
 ## Get the app from GitHub
 

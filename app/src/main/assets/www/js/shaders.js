@@ -217,8 +217,9 @@ void main(){
 // Liquid glass. Each panel bends, blurs and tints what is behind it, with a lit rim.
 // The photo on a plain surround (#191b1d, the same as the page), so nothing tints the colours being edited.
 export const SHOW = HEAD + `
-uniform sampler2D under;
+uniform sampler2D under, was; uniform float mixed;
 void main(){
   if (uv.x < 0. || uv.y < 0. || uv.x > 1. || uv.y > 1.) { o = vec4(25., 27., 29., 255.) / 255.; return; }
-  o = vec4(texelFetch(under, ivec2(gl_FragCoord.xy), 0).rgb + (hash(uv * 511. + .37) - .5) / 255., 1.);
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  o = vec4(mix(texelFetch(was, p, 0).rgb, texelFetch(under, p, 0).rgb, mixed) + (hash(uv * 511. + .37) - .5) / 255., 1.);
 }`;

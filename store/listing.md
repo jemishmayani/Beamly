@@ -28,7 +28,7 @@ FULL CONTROL
 • Favourites and your own presets
 
 SHARP RESULTS
-Zoom in and effects redraw in detail. Save as JPG or PNG, up to 4096 pixels.
+Zoom in and effects redraw in detail. Save as JPG, PNG or WebP at the size and quality you choose, up to 4096 pixels.
 
 PRIVATE BY DESIGN
 Beamly works offline and needs no permissions. No account, no ads, no tracking. Your photos stay on your phone.

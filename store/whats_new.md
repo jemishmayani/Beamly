@@ -1,4 +1,6 @@
-- A new, calmer design: plain dark surround, no boxes or outlines, so your photo stands out and its colours aren't tinted
-- Larger, brighter effect previews
-- Much smaller dots on the photo
-- New home screen with large pictures of your recent edits
+- Smooth movement everywhere: panels slide, the photo glides to its place, effects fade in, and crop turns and flips move
+- New save screen: choose the size, format and quality, and see the file size before you save
+- Type your own width or height. The other side follows, so nothing is stretched
+- WebP added for smaller files. Beamly remembers your last choices
+- Runs at 90 or 120 pictures a second on phones that can
+- The sample photo is gone from the home screen

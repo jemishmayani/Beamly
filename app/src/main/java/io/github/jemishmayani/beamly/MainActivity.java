@@ -15,8 +15,10 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.provider.MediaStore;
 import android.util.Base64;
+import android.view.Display;
 import android.view.View;
 import android.view.WindowInsets;
+import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.ValueCallback;
@@ -68,13 +70,14 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(Color.rgb(16, 19, 22));
+        root.setBackgroundColor(Color.rgb(25, 27, 29));
         web = new WebView(this);
-        web.setBackgroundColor(Color.rgb(16, 19, 22));
+        web.setBackgroundColor(Color.rgb(25, 27, 29));
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
         root.addView(web, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
         drawBehindSystemBars(root);
+        useFastestScreenRate();
 
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -118,9 +121,29 @@ public class MainActivity extends Activity {
             bars = Math.round(t / d) + "," + Math.round(r / d) + "," + Math.round(b / d) + "," + Math.round(l / d);
             if (web != null) {
                 web.evaluateJavascript("window.beamlyInsets && beamlyInsets(" + bars + ")", null);
+                if (Build.VERSION.SDK_INT >= 30) {
+                    int k = Math.round(in.getInsets(WindowInsets.Type.ime()).bottom / d);
+                    web.evaluateJavascript("window.beamlyKeyboard && beamlyKeyboard(" + k + ")", null);
+                }
             }
             return in;
         });
+    }
+
+    /** Asks for 90 or 120 pictures a second where the screen can do it, at the same resolution. */
+    @SuppressWarnings("deprecation")
+    private void useFastestScreenRate() {
+        Display screen = getWindowManager().getDefaultDisplay();
+        Display.Mode best = screen.getMode();
+        for (Display.Mode m : screen.getSupportedModes()) {
+            if (m.getPhysicalWidth() == best.getPhysicalWidth() && m.getPhysicalHeight() == best.getPhysicalHeight()
+                    && m.getRefreshRate() > best.getRefreshRate()) {
+                best = m;
+            }
+        }
+        WindowManager.LayoutParams a = getWindow().getAttributes();
+        a.preferredDisplayModeId = best.getModeId();
+        getWindow().setAttributes(a);
     }
 
     private void handleBack() {
