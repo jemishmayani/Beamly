@@ -1,6 +1,6 @@
 // Draws the photo, its adjustments and every layer with WebGL 2.
 import { EFFECTS } from './effects.js';
-import { VERT, BASE, EFFECT, LIGHT, AMBIENT, SHOW } from './shaders.js';
+import { VERT, BASE, EFFECT, LIGHT, SHOW } from './shaders.js';
 
 const BLEND = { screen: 0, multiply: 1, normal: 2, add: 3, overlay: 4, softlight: 5 };
 const FX = Object.fromEntries(EFFECTS.map(e => [e.id, e]));
@@ -18,7 +18,7 @@ export class Engine {
   init() {
     const gl = this.gl;
     this.max = Math.min(4096, gl.getParameter(gl.MAX_TEXTURE_SIZE));
-    this.prog = {}; for (const [k, src] of Object.entries({ BASE, EFFECT, LIGHT, AMBIENT, SHOW })) this.prog[k] = this.program(src);
+    this.prog = {}; for (const [k, src] of Object.entries({ BASE, EFFECT, LIGHT, SHOW })) this.prog[k] = this.program(src);
     const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
@@ -204,8 +204,7 @@ export class Engine {
   }
 
   // Draws the visible region. Effects that are still loading appear as soon as they arrive.
-  // glass: panels to draw, as [left, top, width, height] in canvas pixels.
-  draw(doc, region, w, h, full, glass, dpr, steps) {
+  draw(doc, region, w, h, full, steps) {
     if (this.lost || !this.photo) return;
     if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
     this.resize(w, h);
@@ -216,11 +215,7 @@ export class Engine {
       if (!want) this.load(y.fx, sharp).then(() => this.onReady(), () => this.onReady(y.fx));
       return this.tex.get(y.fx)?.t || this.tex.get(y.fx + '@full')?.t;
     };
-    const i = this.compose(doc, region, 1, get, steps), gl = this.gl, back = this.buf[1 - i], g = {};
-    this.pass('AMBIENT', back, region, 1, {}, { under: this.buf[i].t, photo: this.photo });
-    gl.bindTexture(gl.TEXTURE_2D, back.t); gl.generateMipmap(gl.TEXTURE_2D);
-    for (let k = 0; k < 6; k++) { const r = glass[k]; g['g' + k] = r ? [r[0] + r[2] / 2, r[1] + r[3] / 2, r[2] / 2, r[3] / 2] : [0, 0, 0, 0]; }
-    this.pass('SHOW', null, region, 1, { ...g, view: [w, h], dpr, round_: 28 }, { under: back.t });
+    this.pass('SHOW', null, region, 1, {}, { under: this.buf[this.compose(doc, region, 1, get, steps)].t });
     if (!sharp) for (const k of [...this.tex.keys()]) if (k.endsWith('@full') && this.tex.get(k).t && this.tex.get(k.slice(0, -5))?.t) this.drop(k);
     this.trim(ids);
   }

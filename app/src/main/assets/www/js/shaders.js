@@ -215,40 +215,10 @@ void main(){
 }`;
 
 // Liquid glass. Each panel bends, blurs and tints what is behind it, with a lit rim.
+// The photo on a plain surround (#191b1d, the same as the page), so nothing tints the colours being edited.
 export const SHOW = HEAD + `
 uniform sampler2D under;
-uniform vec4 g0, g1, g2, g3, g4, g5;   // centre x, centre y, half width, half height, in pixels
-uniform vec2 view;
-uniform float dpr, round_;
-float box(vec2 p, vec2 b, float r){ vec2 q = abs(p) - b + r; return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r; }
-vec3 at(vec2 p, float lod){ return textureLod(under, vec2(p.x, view.y - p.y) / view, lod).rgb; }
-void glass(vec4 g, vec2 p, inout vec3 c){
-  if (g.z <= 0.) return;
-  float r = min(round_ * dpr, min(g.z, g.w)); vec2 q = p - g.xy;
-  float d = box(q, g.zw, r);
-  if (d > 14. * dpr) return;
-  c *= 1. - .22 * exp(-max(d, 0.) / (5. * dpr)) * step(0., d);           // soft shadow outside
-  if (d > 1.) return;
-  vec2 e = vec2(1., 0.);
-  vec2 n = normalize(vec2(box(q + e.xy, g.zw, r) - box(q - e.xy, g.zw, r), box(q + e.yx, g.zw, r) - box(q - e.yx, g.zw, r)) + 1e-5);
-  float rim = clamp(1. + d / (20. * dpr), 0., 1.), bend = rim * rim * rim * 34. * dpr;
-  float lod = 2.2 + log2(max(dpr, 1.)) - rim * .8, sp = (9. - 6. * rim) * dpr; vec3 s = vec3(0.);
-  for (int i = 0; i < 12; i++) {
-    float f = sqrt((float(i) + .5) / 12.), a = float(i) * 2.39996; vec2 t = p + vec2(cos(a), sin(a)) * f * sp * 1.6;
-    s += vec3(at(t - n * bend * .86, lod).r, at(t - n * bend, lod).g, at(t - n * bend * 1.14, lod).b);  // colour fringe
-  }
-  s /= 12.;
-  s = mix(vec3(luma(s)), s, 1.35);
-  s = s * .50 + vec3(.066, .073, .082);
-  float lit = max(dot(n, normalize(vec2(-.5, -.86))), 0.), back = max(dot(n, normalize(vec2(.5, .86))), 0.);
-  float line = smoothstep(-2.2 * dpr, -.4 * dpr, d);
-  s += rim * rim * (lit * .20 + back * .09) + line * (.09 + lit * .22 + back * .08);
-  s += .05 * smoothstep(g.w, -g.w, q.y);
-  c = mix(c, s, 1. - smoothstep(-.5, .8, d));
-}
 void main(){
-  vec2 p = vec2(gl_FragCoord.x, view.y - gl_FragCoord.y);
-  vec3 c = texelFetch(under, ivec2(gl_FragCoord.xy), 0).rgb;
-  glass(g0, p, c); glass(g1, p, c); glass(g2, p, c); glass(g3, p, c); glass(g4, p, c); glass(g5, p, c);
-  o = vec4(c + (hash(uv * 511. + .37) - .5) / 255., 1.);
+  if (uv.x < 0. || uv.y < 0. || uv.x > 1. || uv.y > 1.) { o = vec4(25., 27., 29., 255.) / 255.; return; }
+  o = vec4(texelFetch(under, ivec2(gl_FragCoord.xy), 0).rgb + (hash(uv * 511. + .37) - .5) / 255., 1.);
 }`;

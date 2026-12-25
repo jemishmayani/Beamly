@@ -1,4 +1,4 @@
-- Fixed: a glowing rim around people and other dark shapes in front of bright walls or sky
-- Fixed: a hard ring around the sun and lamps with rain, snow and other effects
-- Behind person takes a closer look at each person, so ears, earrings and hands are found better
-- The cut-out follows the real outline more closely
+- A new, calmer design: plain dark surround, no boxes or outlines, so your photo stands out and its colours aren't tinted
+- Larger, brighter effect previews
+- Much smaller dots on the photo
+- New home screen with large pictures of your recent edits

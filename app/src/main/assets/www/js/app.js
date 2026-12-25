@@ -59,7 +59,7 @@ function push() { undo.push(snap()); if (undo.length > 40) undo.shift(); redo = 
 function step(from, to) { if (!from.length) return; to.push(snap()); const s = from.pop(), p = photo; ({ doc, sel } = s); photo = s.photo; if (photo !== p) { eng.setPhoto(photo); makeThumb(); fit(); if (tab === 'crop') setRatio(); } if (!layer()) sel = null; preset = ''; dirty = true; later(); panel(); draw(); }
 
 // ---------- drawing ----------
-// The canvas fills the screen. The photo is fitted into the space the glass leaves free.
+// The canvas fills the screen. The photo is fitted into the space the bar leaves free.
 function frame() {
   const w = el.clientWidth, h = el.clientHeight, m = tab === 'crop' ? 22 : 0, p = $('bar').getBoundingClientRect(), t = $('close').getBoundingClientRect().bottom + 4, side = p.left > w * .4;
   const L = m, R = side ? w - p.left + 12 + m : m, B = side ? 12 + m : h - p.top + 10 + m, T = t + m, aw = w - L - R, ah = h - T - B, k = Math.min(aw / photo.width, ah / photo.height) * view.z;
@@ -79,8 +79,7 @@ function paint() {
   last = busy ? now : 0; clearTimeout(paint.t);
   if (busy && pace < 1) paint.t = setTimeout(() => { sharp = true; draw(); }, 220); // the finger is resting: show it at full quality
   const q = Math.min(devicePixelRatio || 1, 2.5, 1800 / Math.max(f.w, f.h)) * (busy && !sharp ? pace : 1), region = [view.x - f.rw * f.cx, view.y - f.rh * f.cy, f.rw, f.rh];
-  const glass = [...document.querySelectorAll('#edit .lens')].map(n => { const r = n.getBoundingClientRect(); return [r.left * q, r.top * q, r.width * q, r.height * q]; });
-  eng.draw(orig ? { adj: ZERO, layers: [] } : shown(doc), region, Math.round(f.w * q), Math.round(f.h * q), f.k * q * Math.max(photo.width, photo.height) > 2600, glass, q, busy && !sharp && pace < 1 ? 36 : 72); if (sharp) { sharp = false; last = 0; }
+  eng.draw(orig ? { adj: ZERO, layers: [] } : shown(doc), region, Math.round(f.w * q), Math.round(f.h * q), f.k * q * Math.max(photo.width, photo.height) > 2600, busy && !sharp && pace < 1 ? 36 : 72); if (sharp) { sharp = false; last = 0; }
   marks();
 }
 // The turn handle sits below the source, or above it when the source is low in the photo.
@@ -93,7 +92,7 @@ function marks() {
   const y = layer(), on = y?.on && !orig && !masking() && (tab === 'layers' || (tab === 'light' && y.type === 'light') || (tab === 'effects' && y.type === 'fx')), h = on && hands(y);
   ['src', 'aim'].forEach((i, k) => {
     const n = $(i); n.hidden = !on || (k && y.mode === 2); if (!on) return; if (k) n.classList.toggle('turn', y.type === 'fx');
-    const [px, py] = toPx(...h[k]), f = frame(), T = f.cy * f.h - f.ah / 2 * photo.height * f.k, B = f.cy * f.h + f.ah / 2 * photo.height * f.k; // never hidden behind the glass
+    const [px, py] = toPx(...h[k]), f = frame(), T = f.cy * f.h - f.ah / 2 * photo.height * f.k, B = f.cy * f.h + f.ah / 2 * photo.height * f.k; // never hidden behind the bar
     n.style.left = Math.min(f.w - 16, Math.max(16, px)) + 'px'; n.style.top = Math.min(B - 14, Math.max(T + 14, py)) + 'px';
   });
   if (!$('found').hidden) { const [x, t] = toPx(0, 0), [r, b] = toPx(1, 1); Object.assign($('found').style, { left: x + 'px', top: t + 'px', width: r - x + 'px', height: b - t + 'px' }); }
@@ -187,7 +186,7 @@ function lookThumb(k, a) { // a light 2D stand-in for the look, for the little p
   const u = c.toDataURL('image/jpeg', .8); looks.set(k, u); return u;
 }
 let tiny, thumbDim;
-function makeThumb() { const s = Math.min(photo.width, photo.height); tiny = document.createElement('canvas'); tiny.width = tiny.height = 160; tiny.getContext('2d').drawImage(photo, (photo.width - s) / 2, (photo.height - s) / 2, s, s, 0, 0, 160, 160); thumb = tiny.toDataURL('image/jpeg', .8); looks.clear(); lit = new Map(); const d = document.createElement('canvas'), x = d.getContext('2d'); d.width = d.height = 160; x.drawImage(tiny, 0, 0); x.fillStyle = '#0a0e12a6'; x.fillRect(0, 0, 160, 160); thumbDim = d.toDataURL('image/jpeg', .8); }
+function makeThumb() { const s = Math.min(photo.width, photo.height); tiny = document.createElement('canvas'); tiny.width = tiny.height = 160; tiny.getContext('2d').drawImage(photo, (photo.width - s) / 2, (photo.height - s) / 2, s, s, 0, 0, 160, 160); thumb = tiny.toDataURL('image/jpeg', .8); looks.clear(); lit = new Map(); const d = document.createElement('canvas'), x = d.getContext('2d'); d.width = d.height = 160; x.drawImage(tiny, 0, 0); x.fillStyle = '#1c242c70'; x.fillRect(0, 0, 160, 160); thumbDim = d.toDataURL('image/jpeg', .8); }
 
 // ---------- actions ----------
 // Where an effect lands: its source goes to the same spot in any photo shape, and always in view.
@@ -408,9 +407,9 @@ function moveAim(y, u, v) {
 }
 
 // ---------- top bar ----------
-$('cropper').innerHTML = ic('crop'); for (const i of ['close', 'undo', 'redo', 'cmp', 'save', 'sample']) $(i).innerHTML = ic(i); $('about').innerHTML = ic('info'); $('aim').innerHTML = ic('angle'); $('open').innerHTML = ic('photo') + 'Choose a photo';
+$('cropper').innerHTML = ic('crop'); for (const i of ['close', 'undo', 'redo', 'cmp', 'save']) $(i).innerHTML = ic(i); $('about').innerHTML = ic('info'); $('aim').innerHTML = ic('angle'); $('open').innerHTML = ic('photo') + 'Choose a photo';
 const acts = (...b) => `<div class="acts">${b.map(([v, icon, label, go]) => `<button class="${go ? 'go' : ''}" data-v="${v}" aria-label="${label}">${ic(icon)}${go || ''}</button>`).join('')}</div>`;
-const OK = acts(['ok', 'done', 'Close']);
+const OK = acts(['ok', 'done', 'Close', 'Close']);
 $('undo').onclick = () => step(undo, redo); $('redo').onclick = () => step(redo, undo);
 const peek = v => () => { if (orig !== v && doc) { orig = v; note(v ? 'Original' : '', v ? 0 : 1); draw(); } };
 $('cmp').addEventListener('pointerdown', peek(true)); for (const t of ['pointerup', 'pointercancel', 'pointerleave', 'blur', 'keyup']) $('cmp').addEventListener(t, peek(false));
