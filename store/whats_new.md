@@ -1,6 +1,3 @@
-- Smooth movement everywhere: panels slide, the photo glides to its place, effects fade in, and crop turns and flips move
-- New save screen: choose the size, format and quality, and see the file size before you save
-- Type your own width or height. The other side follows, so nothing is stretched
-- WebP added for smaller files. Beamly remembers your last choices
-- Runs at 90 or 120 pictures a second on phones that can
-- The sample photo is gone from the home screen
+- Two flip buttons: left to right, and upside down. Both are there for effects, for lights and for the photo itself in Crop
+- If a flip would push an effect out of the photo, it moves to the opposite side instead
+- Flipping a turned effect now follows the photo, not the effect's own angle

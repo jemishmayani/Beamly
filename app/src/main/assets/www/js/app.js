@@ -84,7 +84,7 @@ function paint() {
   eng.draw(orig ? { adj: ZERO, layers: [] } : shown(doc), region, Math.round(f.w * q), Math.round(f.h * q), f.k * q * Math.max(photo.width, photo.height) > 2600, busy && !sharp && pace < 1 ? 36 : 72, soft && !busy && !orig); if (!busy) soft = false; if (sharp) { sharp = false; last = 0; }
   const a = paint.box, W = photo.width, c = [f.cx * f.w, f.cy * f.h], b = paint.box = { photo, w: f.w, h: f.h, k: f.k, x: c[0] - view.x * W * f.k, y: c[1] - view.y * photo.height * f.k }, r = a && a.k / b.k;
   if (a && a.w === b.w && a.h === b.h) {
-    if (turned) spin(el, turned.at, c, turned.turn ? -90 : 0, r * (turned.mirror ? -1 : 1), r);
+    if (turned) spin(el, turned.at, c, turned.turn ? -90 : 0, r * (turned.mirror === 'h' ? -1 : 1), r * (turned.mirror === 'v' ? -1 : 1));
     else if (a.photo !== photo) spin(el, c, c, 0, .97, .97, 300, 0);
     else if (!busy && !follow && (Math.abs(r - 1) > .002 || Math.hypot(a.x - b.x, a.y - b.y) > 1)) glide(el, r, a.x - b.x * r, a.y - b.y * r);
   }
@@ -131,7 +131,8 @@ const none = on => card('none', '', 'None', on, `<img src="${thumb}" alt="">`, '
 const inside = () => cat === 'fav' ? fav.map(i => FX[i]) : EFFECTS.filter(e => e.cat === cat);
 const kind = y => Object.keys(LIGHTS).find(k => k === y.kind) || Object.keys(LIGHTS).find(k => LIGHTS[k].mode === y.mode);
 const fxs = (y, k) => { const s = FSL.find(s => s[0] === k); return slider('fx', k, s[1], s[2], s[3], y[k] ?? .7, s[4], s[5]); };
-const acting = y => ico('flip', '', 'flip', 'Flip') + ico('copy', y.id, 'copy', 'Duplicate') + ico('delete', y.id, 'bin', 'Delete');
+const flips = a => ico(a, 'h', 'flip', 'Flip left to right') + ico(a, 'v', 'flipv', 'Flip upside down');
+const acting = y => flips('flip') + ico('copy', y.id, 'copy', 'Duplicate') + ico('delete', y.id, 'bin', 'Delete');
 const label = y => y.type === 'light' ? kind(y) : FX[y.fx].name;
 const RATIOS = [['free', 'Free'], ['orig', 'Original'], ['1:1'], ['4:5'], ['3:4'], ['2:3'], ['9:16'], ['5:4'], ['4:3'], ['3:2'], ['16:9']];
 
@@ -166,7 +167,7 @@ function panel() {
   } else if (tab === 'adjust') {
     const a = ADJ.find(a => a[0] === tool) || ADJ[0]; tool = a[0]; head = top('Adjust', Object.values(doc.adj).some(Boolean) ? ico('reset', '', 'reset', 'Reset all') : ''); h = slider('adj', a[0], a[1], a[2], 1, doc.adj[a[0]], 0, pct);
     bar = row('tools', ADJ.map(b => btn('tool', b[0], b[1], b[0] === tool, doc.adj[b[0]] ? 'on' : '')).join(''));
-  } else if (tab === 'crop') { head = top('Crop', ico('turn', '', 'angle', 'Rotate') + ico('mirror', '', 'flip', 'Flip') + ico('docrop', '', 'done', 'Apply', 0, 'go'), ico('cancel', '', 'close', 'Cancel')); h = row('ra', RATIOS.map(r => btn('ratio', r[0], r[1] || r[0], crop.k === r[0])).join('')); }
+  } else if (tab === 'crop') { head = top('Crop', ico('turn', '', 'angle', 'Rotate') + flips('mirror') + ico('docrop', '', 'done', 'Apply', 0, 'go'), ico('cancel', '', 'close', 'Cancel')); h = row('ra', RATIOS.map(r => btn('ratio', r[0], r[1] || r[0], crop.k === r[0])).join('')); }
   else h = doc.layers.length ? `<div class="stack" data-k="stack">${doc.layers.map(l => { // front layer first
     const n = esc(label(l)), pic = l.type === 'light' ? `<img data-l="${kind(l)}" src="${lit.get(kind(l)) || thumbDim}" alt="">` : `<img src="th/${l.fx}.webp" alt="" style="mix-blend-mode:${over(FX[l.fx])}">`;
     return `<div class="lay ${l.on ? '' : 'off'}" data-id="${l.id}" aria-current="${l.id === sel}"><button class="grip" data-grip="${l.id}" aria-label="Drag to move ${n}">${ic('grip')}</button><button class="pic" data-a="eye" data-v="${l.id}" aria-label="${l.on ? 'Hide' : 'Show'} ${n}" style="background-image:url(${thumbDim})">${pic}<b>${ic(l.on ? 'eye' : 'hid')}</b></button><div class="mid"><button data-a="choose" data-v="${l.id}">${n}</button><output>${pct(l.opacity)}</output>${range('lop', l.id, 'Opacity of ' + n, 0, 1, l.opacity, 0)}</div>${ico('open', l.id, 'edit', 'Edit ' + n)}${ico('delete', l.id, 'bin', 'Delete ' + n)}</div>`; }).reverse().join('')}</div>`
@@ -248,7 +249,7 @@ const ACT = {
     if (preset === v) return dialog(`<h2>Remove ${esc(m.name)}?</h2><p>This photo keeps its edit.</p>` + acts(['no', 'close', 'Cancel'], ['go', 'bin', 'Remove', 'Remove']), (b, d) => { d.close(); if (b.dataset.v === 'go') { mine = mine.filter(m => m.id !== v); preset = ''; keep.set('presets', mine); panel(); } });
     push(); preset = v; doc = { adj: { ...ZERO, ...m.adj }, look: m.look, amount: m.amount, layers: m.layers.filter(l => l.type === 'light' || FX[l.fx]).map(l => ({ ...renew(l), id: uid++, mask: null, before: null, person: false })) }; sel = null; m.layers.forEach((l, i) => { if (l.person && doc.layers[i]) hidePerson(doc.layers[i].id, true); }); },
   tool: v => { tool = v; if (v === 'erase') hint('erase', 'Brush over the parts you want to clear'); },
-  blend: v => { push(); layer().blend = v; }, flip: () => { push(); const y = layer(); if (y.type === 'light') y.ax = 2 * y.lx - y.ax; else y.fh = !y.fh; },
+  blend: v => { push(); layer().blend = v; }, flip: v => { push(); flip(layer(), v === 'v'); },
   light: v => { let y = layer(); if (y?.type === 'light' && kind(y) === v) { tool = 'volume'; return; } push(); y = layer(); if (y?.type === 'light') { const n = newLight(v), was = [y.lx, y.ly, y.ax, y.ay]; uid--; Object.assign(y, LIGHTS[v], { kind: v }); [y.lx, y.ly, y.ax, y.ay] = y.set ? was : [n.lx, n.ly, n.ax, n.ay]; /* moved by hand? Then both handles stay put */ } else if (add(newLight(v))) LIGHTS[v].mode ? hint('light', 'Drag the bright dot to move the light') : hint('rays', 'Rays come from the bright parts. Drag the dot to change their direction.', 3600); },
   mode: v => { push(); layer().mode = +v; }, col: v => { push(); layer().col = v; },
   look: v => { if (!preset && doc.look === v) { if (v !== 'Original') tool = 'amount'; return; } push(); preset = ''; doc.look = v; doc.amount = 1; },
@@ -260,7 +261,7 @@ const ACT = {
   eye: v => { push(); const y = doc.layers.find(y => y.id === +v); y.on = !y.on; },
   delete: v => { push(); doc.layers = doc.layers.filter(y => y.id !== +v); if (sel === +v) { sel = null; tool = ''; if (from) { tab = from; from = cat = ''; } } note('Deleted. Undo brings it back.', 1800); },
   brush: v => { brush.erase = v === 'erase'; }, clear: () => { push(); const y = layer(); y.mask = y.before = null; y.person = false; },
-  ratio: v => { setRatio(v); const c = $('crop'); c.classList.add('ease'); clearTimeout(setRatio.t); setRatio.t = setTimeout(() => c.classList.remove('ease'), 320); }, turn: () => bake(true, false), mirror: () => bake(false, true),
+  ratio: v => { setRatio(v); const c = $('crop'); c.classList.add('ease'); clearTimeout(setRatio.t); setRatio.t = setTimeout(() => c.classList.remove('ease'), 320); }, turn: () => bake(true, false), mirror: v => bake(false, v),
   docrop: () => { if (crop.w < .999 || crop.h < .999) bake(false, false, crop); go('effects'); },
   cancel: () => { while (undo.length > go.n) step(undo, redo); redo = []; go('effects'); },
 };
@@ -291,19 +292,27 @@ async function hidePerson(id, quiet) {
     protect(y, m.c, quiet);
   } catch (x) { console.error(x); matte = {}; if (!quiet) note('Couldn’t look for people on this phone. You can use Erase instead.', 3600); } finally { finding = false; if (doc) { panel(); draw(); } }
 }
+// Flips as seen on the photo, even when the effect is turned. The source stays where it is if the flipped effect still fills
+// about as much of the photo. If not, the source moves to the opposite side too, so nothing is thrown out of view. Twice is always back to the start.
+function flip(y, down) {
+  if (y.type === 'light') { const [p, q] = down ? ['ly', 'ay'] : ['lx', 'ax'], at = y[p], to = 2 * at - y[q]; if (to < 0 || to > 1) y[p] = 1 - at; y[q] = y[p] + at - y[q]; return; }
+  const f = FX[y.fx], a = photo.width / photo.height, k = down ? 'y' : 'x', p = f.pivot[down ? 1 : 0], n = Math.max(1, a / .75) * f.size * y.scale * (down ? 1 : .75 / a), at = y[k];
+  const seen = (l, r) => Math.max(0, Math.min(1, at + r * n) - Math.max(0, at - l * n)), now = seen(p, 1 - p), then = seen(1 - p, p), m = down ? 'fv' : 'fh', [u, v] = y[m] ? [then, now] : [now, then];
+  if (Math.min(u, v) < .8 * Math.max(u, v) || (down && FX[y.fx].cat === 'light_volume')) y[k] = 1 - at; y[m] = !y[m]; y.angle = -y.angle;
+}
 function setRatio(k = 'free') { const a = photo.width / photo.height, n = k.split(':'), r = k === 'free' ? 0 : k === 'orig' ? a : n[0] / n[1]; let w = 1, h = 1; if (r) { if (r > a) h = a / r; else w = r / a; } crop = { x: (1 - w) / 2, y: (1 - h) / 2, w, h, r, k }; }
 
-// Crop, rotate and flip make a new source photo. Masks and lights follow it.
+// mirror is 'h', 'v' or nothing. Crop, rotate and flip make a new source photo. Masks and lights follow it.
 function bake(turn, mirror, c = { x: 0, y: 0, w: 1, h: 1 }) {
   push();
-  const map = (img, W, H) => { const w = Math.max(1, Math.round(W * c.w)), h = Math.max(1, Math.round(H * c.h)), o = canvas(turn ? h : w, turn ? w : h); const x = o.getContext('2d'); if (turn) { x.translate(h, 0); x.rotate(Math.PI / 2); } if (mirror) { x.translate(w, 0); x.scale(-1, 1); } x.drawImage(img, -W * c.x, -H * c.y, W, H); return o; };
-  const pt = (u, v) => { u = (u - c.x) / c.w; v = (v - c.y) / c.h; if (mirror) u = 1 - u; return turn ? [1 - v, u] : [u, v]; };
+  const map = (img, W, H) => { const w = Math.max(1, Math.round(W * c.w)), h = Math.max(1, Math.round(H * c.h)), o = canvas(turn ? h : w, turn ? w : h); const x = o.getContext('2d'); if (turn) { x.translate(h, 0); x.rotate(Math.PI / 2); } if (mirror === 'h') { x.translate(w, 0); x.scale(-1, 1); } if (mirror === 'v') { x.translate(0, h); x.scale(1, -1); } x.drawImage(img, -W * c.x, -H * c.y, W, H); return o; };
+  const pt = (u, v) => { u = (u - c.x) / c.w; v = (v - c.y) / c.h; if (mirror === 'h') u = 1 - u; if (mirror === 'v') v = 1 - v; return turn ? [1 - v, u] : [u, v]; };
   const was = { w: photo.width, h: photo.height, a: photo.width / photo.height }; photo = map(photo, photo.width, photo.height);
   const cover = r => Math.max(1, r / .75), grow = cover(was.a) / cover(photo.width / photo.height) / c.h / (turn ? was.a * c.w / c.h : 1);
   for (const y of doc.layers) {
     if (y.mask) y.mask = { c: map(y.mask.c, y.mask.c.width, y.mask.c.height), v: 0 }; y.before = null;
     if (y.type === 'light') { [y.lx, y.ly] = pt(y.lx, y.ly); [y.ax, y.ay] = pt(y.ax, y.ay); }
-else { y.scale *= grow; [y.x, y.y] = pt(y.x, y.y); if (mirror) { y.fh = !y.fh; y.angle = -y.angle; } if (turn) { y.angle += Math.PI / 2; if (y.angle > Math.PI) y.angle -= 2 * Math.PI; } }
+else { y.scale *= grow; [y.x, y.y] = pt(y.x, y.y); if (mirror) { const k = 'f' + mirror; y[k] = !y[k]; y.angle = -y.angle; } if (turn) { y.angle += Math.PI / 2; if (y.angle > Math.PI) y.angle -= 2 * Math.PI; } }
   }
   const o = paint.box; if (o) turned = { turn, mirror, at: [o.x + (c.x + c.w / 2) * was.w * o.k, o.y + (c.y + c.h / 2) * was.h * o.k] };
   eng.setPhoto(photo); makeThumb(); fit(); setRatio();

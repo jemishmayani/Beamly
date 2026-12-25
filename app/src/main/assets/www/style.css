@@ -163,5 +163,6 @@ progress::-webkit-progress-value{transition:width .25s linear}
   #bar{left:auto;top:0;width:calc(372px + var(--r));justify-content:flex-end}header{right:calc(var(--r) + 372px);padding-right:14px}.stack{max-height:calc(100vh - 110px)}#note{left:calc((100% - 372px)/2)}
   .past button:first-child{width:34vh;height:44vh}
 }
-@media (max-width:340px){.o{width:42px}.lay .o{width:34px}.lay{gap:6px}#head{padding:0 4px}}
+#head:has([data-a=fav]) .o{width:40px}
+@media (max-width:340px){#head:has([data-a=fav]) .o{width:35px}.o{width:42px}.lay .o{width:34px}.lay{gap:6px}#head{padding:0 4px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
