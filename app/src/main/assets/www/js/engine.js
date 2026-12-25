@@ -1,9 +1,12 @@
 // Draws the photo, its adjustments and every layer with WebGL 2.
 import { EFFECTS } from './effects.js';
-import { VERT, BASE, EFFECT, LIGHT, SHOW } from './shaders.js';
+import { VERT, BASE, EFFECT, LIGHT, GLOW, BLUR, FILM, SHOW } from './shaders.js';
+import { ZERO, guide, curved, curveTable, filmOn, lutOn, lutKey, cube, hue3, used, MIX, GRADE } from './grade.js';
 
 const BLEND = { screen: 0, multiply: 1, normal: 2, add: 3, overlay: 4, softlight: 5 };
 const FX = Object.fromEntries(EFFECTS.map(e => [e.id, e]));
+
+const SRC = { BASE, EFFECT, LIGHT, GLOW, BLUR, FILM, SHOW };
 
 export class Engine {
   constructor(canvas, onReady) {
@@ -18,17 +21,21 @@ export class Engine {
   init() {
     const gl = this.gl;
     this.max = Math.min(4096, gl.getParameter(gl.MAX_TEXTURE_SIZE));
-    this.prog = {}; for (const [k, src] of Object.entries({ BASE, EFFECT, LIGHT, SHOW })) this.prog[k] = this.program(src);
+    this.prog = {}; for (const k of ['BASE', 'SHOW']) this.prog[k] = this.program(SRC[k]);
     const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    this.buf = this.past = this.tile = null; this.bw = this.bh = 0; this.at = -1; this.shows ||= 0;
+    this.buf = this.past = this.tile = this.glowing = this.counting = null; this.bw = this.bh = 0; this.at = -1; this.shows ||= 0;
     const dbg = gl.getExtension('WEBGL_debug_renderer_info');
     this.info = { gpu: String(gl.getParameter(dbg ? dbg.UNMASKED_RENDERER_WEBGL : gl.RENDERER)), max: gl.getParameter(gl.MAX_TEXTURE_SIZE), photo: '' };
     this.white = this.texture(); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255]));
     this.masks = new WeakMap(); this.photo = null; this.mini = null;
+    this.deep = !!gl.getExtension('EXT_color_buffer_float') || !!gl.getExtension('EXT_color_buffer_half_float'); this.pyramid = null; this.maps = {}; this.curveOf = this.lutOf = null; this.watch = 0;
+    this.maps.guide = this.table(1, 1, new Float32Array([0, .5, 0, 0])); this.air = [1, 1, 1];
   }
 
+  // Readies the next drawing step nobody has used yet, so the first use doesn't stall. True while there are more.
+  warm() { const k = Object.keys(SRC).find(k => !this.prog[k]); if (k && !this.lost) this.prog[k] = this.program(SRC[k]); return !!k; }
   program(frag) {
     const gl = this.gl, p = gl.createProgram();
     for (const [t, s] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, frag]]) {
@@ -42,6 +49,46 @@ export class Engine {
     return { p, u };
   }
 
+  // Small tables of numbers with more steps than an ordinary picture.
+  table(w, h, data, depth) {
+    const gl = this.gl, T = depth ? gl.TEXTURE_3D : gl.TEXTURE_2D, t = gl.createTexture(); gl.bindTexture(T, t); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    for (const k of ['WRAP_S', 'WRAP_T', 'WRAP_R']) if (depth || k !== 'WRAP_R') gl.texParameteri(T, gl['TEXTURE_' + k], gl.CLAMP_TO_EDGE); gl.texParameteri(T, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(T, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    if (depth) gl.texImage3D(T, 0, gl.RGBA16F, w, h, depth, 0, gl.RGBA, gl.FLOAT, data); else gl.texImage2D(T, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.FLOAT, data); return t;
+  }
+  keepMap(name, t) { if (this.maps[name]) this.gl.deleteTexture(this.maps[name]); this.maps[name] = t; }
+  // The controls, in the form the drawing step wants them.
+  tune(a) {
+    a = { ...ZERO, ...a }; const o = { ...a, texture_: a.texture, air: this.air, curved: curved(a) ? 1 : 0, mixed: used(a, ZERO, MIX.map(c => c[0])) ? 1 : 0, graded: used(a, ZERO, GRADE.map(c => c[0]).filter(k => /[sl]$/.test(k))) ? 1 : 0 };
+    if (o.mixed) o['bands[0]'] = new Float32Array(MIX.map(c => a[c[0]]));
+    if (o.graded) { const w = ['s', 'm', 'h', 'a']; o['wheel[0]'] = new Float32Array(w.flatMap(z => ['h', 's', 'l'].map(k => a['w' + z + k]))); o['wheelTint[0]'] = new Float32Array(w.flatMap(z => { const q = hue3(a[`w${z}h`]), y = .299 * q[0] + .587 * q[1] + .114 * q[2]; return q.map(v => (v - y) * a[`w${z}s`]); })); }
+    if (o.curved) { const k = JSON.stringify([a.cA, a.cR, a.cG, a.cB]); if (this.curveOf !== k) { this.keepMap('curves', this.table(256, 1, curveTable(a))); this.curveOf = k; } }
+    return o;
+  }
+  // Glow around bright parts, worked out on a small copy of the whole picture, so it is the same on screen and in the saved file.
+  glow(doc, get) {
+    const gl = this.gl, k = 512 / Math.max(this.w, this.h), W = Math.max(16, Math.round(this.w * k)), H = Math.max(16, Math.round(this.h * k)), f = doc.film; let out;
+    this.aside(W, H, () => {
+      const src = this.buf[this.compose({ ...doc, film: null }, [0, 0, 1, 1], -1, get, 24, true)].t, big = [this.bw, this.bh];
+      if (!this.pyramid || this.pyramid.W !== W || this.pyramid.H !== H) { for (const p of this.pyramid?.l || []) p.b.forEach(b => this.free(b)); this.pyramid = { W, H, l: [1, 2, 4, 8].map(d => { const w = Math.max(8, Math.round(W / d)), h = Math.max(8, Math.round(H / d)); return { w, h, b: [this.target(w, h, this.deep), this.target(w, h, this.deep)] }; }) }; }
+      let from = src;
+      this.pyramid.l.forEach((l, i) => {
+        this.bw = l.w; this.bh = l.h; const U = [0, 0, 1, 1];
+        if (!i) { this.pass('GLOW', l.b[1], U, -1, f, { under: from }); from = l.b[1].t; this.pass('BLUR', l.b[0], U, -1, { dir: [1 / l.w, 0] }, { under: from }); this.pass('BLUR', l.b[1], U, -1, { dir: [0, 1 / l.h] }, { under: l.b[0].t }); from = l.b[1].t; }
+        else for (let n = 0; n < 2; n++) { this.pass('BLUR', l.b[0], U, -1, { dir: [1.15 / l.w, 0] }, { under: from }); this.pass('BLUR', l.b[1], U, -1, { dir: [0, 1.15 / l.h] }, { under: l.b[0].t }); from = l.b[1].t; }
+      });
+      [this.bw, this.bh] = big; out = this.pyramid.l.map(l => l.b[1].t);
+    }, 'glowing'); return out;
+  }
+  lut(f, quick) {
+    if (!lutOn(f)) return 0; const n = quick ? 13 : 25, k = n + lutKey(f); if (this.lutOf !== k && this.lutOf !== 25 + lutKey(f)) { this.keepMap('lut', this.table(n, n, cube(f, n), n)); this.lutOf = k; this.lutN = n; } return 1;
+  }
+  // How often each brightness appears, for the curve.
+  histogram(doc) {
+    const gl = this.gl, k = 128 / Math.max(this.w, this.h), w = Math.max(8, Math.round(this.w * k)), h = Math.max(8, Math.round(this.h * k)), px = new Uint8Array(w * h * 4);
+    this.aside(w, h, () => { this.pass('BASE', this.buf[0], [0, 0, 1, 1], -1, this.tune({ ...doc.adj, cA: null, cR: null, cG: null, cB: null }), { photo: this.photo, guide: this.maps.guide, curves: this.white }); gl.bindFramebuffer(gl.FRAMEBUFFER, this.buf[0].f); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px); gl.bindFramebuffer(gl.FRAMEBUFFER, null); }, 'counting');
+    const o = [0, 1, 2, 3].map(() => new Float32Array(64)); for (let i = 0; i < px.length; i += 4) { o[1][px[i] >> 2]++; o[2][px[i + 1] >> 2]++; o[3][px[i + 2] >> 2]++; o[0][(px[i] * .299 + px[i + 1] * .587 + px[i + 2] * .114) >> 2]++; } return o;
+  }
+
   texture(wrap, mip) {
     const gl = this.gl, t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
     wrap = wrap || gl.CLAMP_TO_EDGE;
@@ -53,9 +100,9 @@ export class Engine {
 
   // Storage is fixed before a texture is attached or filled. Some phone drivers fail otherwise.
   free(b) { if (b) { this.gl.deleteFramebuffer(b.f); this.gl.deleteTexture(b.t); } }
-  target(w, h) {
+  target(w, h, deep) {
     const gl = this.gl, t = this.texture(0, true), f = gl.createFramebuffer();
-    gl.texStorage2D(gl.TEXTURE_2D, levels(w, h), gl.RGBA8, w, h);
+    gl.texStorage2D(gl.TEXTURE_2D, deep ? 1 : levels(w, h), deep ? gl.RGBA16F : gl.RGBA8, w, h); if (deep) gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
     return { t, f };
   }
@@ -65,9 +112,9 @@ export class Engine {
     this.bw = w; this.bh = h; this.buf = [0, 1].map(() => this.target(w, h));
   }
   // Works in buffers of its own, so saving and little pictures never disturb the one on screen.
-  aside(w, h, work) {
-    const big = [this.buf, this.bw, this.bh]; [this.buf, this.bw, this.bh] = this.tile || [null, 0, 0];
-    try { this.resize(w, h); return work(); } finally { this.tile = [this.buf, this.bw, this.bh]; [this.buf, this.bw, this.bh] = big; }
+  aside(w, h, work, own = 'tile') {
+    const big = [this.buf, this.bw, this.bh]; [this.buf, this.bw, this.bh] = this[own] || [null, 0, 0];
+    try { this.resize(w, h); return work(); } finally { this[own] = [this.buf, this.bw, this.bh]; [this.buf, this.bw, this.bh] = big; }
   }
 
   // Sends plain pixels in strips. Handing a canvas straight to WebGL gives a black picture on some phones.
@@ -82,7 +129,7 @@ export class Engine {
 
   setPhoto(src) {
     const gl = this.gl; if (this.photo) gl.deleteTexture(this.photo);
-    this.source = src; this.w = src.width; this.h = src.height; this.study(src);
+    this.source = src; this.w = src.width; this.h = src.height; this.study(src); { const g = guide(src); this.keepMap('guide', this.table(g.w, g.h, g.data)); this.air = g.air; }
     // Draw it small, read it back and compare. If the phone got it wrong, try a gentler way.
     const tries = [[4096, true], [2048, true], [2048, false], [1024, false]]; let ok = false;
     for (const [m, mip] of tries) {
@@ -112,7 +159,7 @@ export class Engine {
     const gl = this.gl, N = 16, c = document.createElement('canvas'); c.width = c.height = N;
     const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(src, 0, 0, N, N); const want = x.getImageData(0, 0, N, N).data, got = new Uint8Array(N * N * 4);
     const bw = this.bw, bh = this.bh; this.resize(N, N);
-    this.pass('BASE', this.buf[0], [0, 0, 1, 1], -1, {}, { photo: this.photo });
+    this.pass('BASE', this.buf[0], [0, 0, 1, 1], -1, this.tune({}), { photo: this.photo, guide: this.maps.guide, curves: this.white });
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.buf[0].f); gl.readPixels(0, 0, N, N, gl.RGBA, gl.UNSIGNED_BYTE, got); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     if (bw) this.resize(bw, bh);
     let a = 0, b = 0; for (let i = 0; i < want.length; i += 4) { a += want[i] + want[i + 1] + want[i + 2]; b += got[i] + got[i + 1] + got[i + 2]; }
@@ -157,11 +204,10 @@ export class Engine {
   }
 
   pass(name, out, region, flip, uni, tex) {
-    const gl = this.gl, { p, u } = this.prog[name];
+    const gl = this.gl, { p, u } = this.prog[name] ||= this.program(SRC[name]);
     gl.useProgram(p); gl.bindFramebuffer(gl.FRAMEBUFFER, out ? out.f : null); gl.viewport(0, 0, this.bw, this.bh);
     const all = { region, flip, size: [this.w, this.h], ...uni }; let n = 0;
-    if (name === 'BASE') for (const k of ['exposure', 'contrast', 'highlights', 'shadows', 'warmth', 'tint', 'saturation', 'fade', 'vignette', 'grain', 'sharpen']) all[k] ??= 0;
-    for (const [k, t] of Object.entries(tex)) if (u[k]) { gl.activeTexture(gl.TEXTURE0 + n); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(u[k][0], n++); }
+    for (const [k, t] of Object.entries(tex)) if (u[k]) { gl.activeTexture(gl.TEXTURE0 + n); gl.bindTexture(k === 'lut' ? gl.TEXTURE_3D : gl.TEXTURE_2D, t || this.white); gl.uniform1i(u[k][0], n++); }
     for (const [k, v] of Object.entries(all)) {
       if (!u[k] || k in tex) continue; const [l, type] = u[k];
       if (type === gl.FLOAT) gl.uniform1f(l, v); else if (type === gl.INT) gl.uniform1i(l, v);
@@ -192,12 +238,14 @@ export class Engine {
   }
 
   compose(doc, region, flip, get, steps = 72, small = false) {
-    this.pass('BASE', this.buf[0], region, flip, doc.adj, { photo: this.photo }); let i = 0;
+    this.pass('BASE', this.buf[0], region, flip, this.tune(doc.adj), { photo: this.photo, guide: this.maps.guide, curves: this.maps.curves || this.white }); let i = 0, room = 0;
     for (const [n, y] of doc.layers.entries()) {
       if (!y.on) continue;
       const under = this.buf[i].t, mask = this.maskTex(y.mask);
-      if (y.type === 'light') this.pass('LIGHT', this.buf[1 - i], region, flip, { ...y, steps, light: [y.lx, y.ly], aim: [y.ax, y.ay], colour: hex(y.col), level: this.level(y.bright ?? .35) }, { under, photo: this.photo, mask });
-      else {
+      if (y.type === 'light') { // several lights share one dark room: only the darkest setting counts, once
+        const was = 1 - .75 * room; room = Math.max(room, y.dim * y.opacity); const dim = (1 - (1 - .75 * room) / was) / .75 / Math.max(y.opacity, .01);
+        this.pass('LIGHT', this.buf[1 - i], region, flip, { ...y, dim, steps, light: [y.lx, y.ly], aim: [y.ax, y.ay], colour: hex(y.col), level: this.level(y.bright ?? .35) }, { under, photo: this.photo, mask });
+      } else {
         const t = get(y); if (!t) continue; const wet = FX[y.fx].cat === 'water_drops', scene = !wet ? this.white : small ? this.photo : this.behind(doc, n, get);
         this.pass('EFFECT', this.buf[1 - i], region, flip, {
           wet: wet ? 1 : 0, whole: y.person ? 1 : 0, steps, adapt: y.adapt ?? .7, opacity: y.opacity, scale: this.grown(y), angle: y.angle, hue: y.hue * Math.PI, sat: y.sat, bright: y.bright, blur: y.blur, pos: [y.x, y.y], pivot: FX[y.fx].pivot,
@@ -205,6 +253,10 @@ export class Engine {
         }, { under, tex: t, mask, photo: this.photo, scene });
       }
       i = 1 - i;
+    }
+    if (!small && filmOn(doc.film)) { // the film stage comes last, over the photo and everything added to it
+      const f = doc.film, g = f.hal || f.bloom ? this.glow(doc, get) : [], has = this.lut(f, this.fast); if (!this.maps.lut) this.keepMap('lut', this.table(2, 2, new Float32Array(32), 2));
+      this.pass('FILM', this.buf[1 - i], region, flip, { ...f, hasLut: has, lutN: this.lutN || 2 }, { under: this.buf[i].t, lut: this.maps.lut, g0: g[0], g1: g[1], g2: g[2], g3: g[3] }); i = 1 - i;
     }
     return i;
   }
@@ -224,10 +276,10 @@ export class Engine {
     // A change of effect fades in over the picture that was there. Only the last, cheap step runs again for each frame of the fade.
     const same = soft && this.at >= 0 && this.seen?.every((v, i) => Math.abs(v - region[i]) < 1e-6), n = ++this.shows;
     if (same) { this.past ||= this.target(w, h); [this.past, this.buf[this.at]] = [this.buf[this.at], this.past]; }
-    this.at = this.compose(doc, region, 1, get, steps); this.seen = region;
+    this.fast = this.hurry; this.at = this.compose(doc, region, 1, get, steps); this.fast = false; this.seen = region;
     const t0 = performance.now(), step = () => {
       if (n !== this.shows || this.lost || this.at < 0) return; const t = same ? Math.min(1, (performance.now() - t0) / 240) : 1;
-      this.pass('SHOW', null, region, 1, { mixed: t * (2 - t) }, { under: this.buf[this.at].t, was: (same ? this.past : this.buf[this.at]).t }); if (t < 1) requestAnimationFrame(step);
+      this.pass('SHOW', null, region, 1, { mixed: t * (2 - t), monitor: this.watch }, { under: this.buf[this.at].t, was: (same ? this.past : this.buf[this.at]).t }); if (t < 1) requestAnimationFrame(step);
     }; step();
     if (!sharp) for (const k of [...this.tex.keys()]) if (k.endsWith('@full') && this.tex.get(k).t && this.tex.get(k.slice(0, -5))?.t) this.drop(k);
     this.trim(ids);

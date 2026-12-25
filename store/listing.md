@@ -18,10 +18,12 @@ Place a light anywhere in your photo and point it where you like. Choose rays, a
 Beams, light leaks, sun rays, lens flares, bokeh, glass prisms, rain, snow, fog, lightning, water drops, stars, aurora, underwater light, falling leaves and petals, smoke, embers, shadows and film dust.
 
 FULL CONTROL
-• Combine up to 8 layers
+• Combine up to 12 layers, with as many lights as you like among them
 • Move, resize, rotate, recolour and blur each effect
 • Erase an effect from faces or anywhere else
-• Looks, colour adjustments, crop and rotate
+• Adjust: tone, curves, white balance, colour mixer, colour grading, detail, noise, dehaze, vignette and grain
+• Film: 19 stocks, 6 prints, halation, bloom, grain, damage and frames
+• Looks, crop, rotate and flip
 • Behind person: let rain, fog and light pass behind people
 • Undo and redo
 • Your last 8 edits are kept, so you can carry on later

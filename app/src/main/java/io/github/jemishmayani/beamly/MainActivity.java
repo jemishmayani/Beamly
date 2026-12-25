@@ -328,13 +328,14 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public synchronized boolean beginSave(String name, String type) {
             cancelSave();
+            boolean image = type.startsWith("image/"); // anything else, such as a LUT, goes to Downloads
             ContentValues c = new ContentValues();
             c.put(MediaStore.Images.Media.DISPLAY_NAME, name);
             c.put(MediaStore.Images.Media.MIME_TYPE, type);
-            c.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Beamly");
+            c.put(MediaStore.Images.Media.RELATIVE_PATH, image ? Environment.DIRECTORY_PICTURES + "/Beamly" : Environment.DIRECTORY_DOWNLOADS);
             c.put(MediaStore.Images.Media.IS_PENDING, 1);
             try {
-                saving = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, c);
+                saving = getContentResolver().insert(image ? MediaStore.Images.Media.EXTERNAL_CONTENT_URI : MediaStore.Downloads.EXTERNAL_CONTENT_URI, c);
                 out = saving == null ? null : getContentResolver().openOutputStream(saving);
             } catch (IOException | RuntimeException e) {
                 out = null;

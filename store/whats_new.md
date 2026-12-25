@@ -1,3 +1,6 @@
-- Two flip buttons: left to right, and upside down. Both are there for effects, for lights and for the photo itself in Crop
-- If a flip would push an effect out of the photo, it moves to the opposite side instead
-- Flipping a turned effect now follows the photo, not the effect's own angle
+- Adjust is now sorted into four sections: Tone, Balance, Colour and Finish. New: whites, blacks, tone curve, vibrance, colour mixer, colour grading, texture, clarity, dehaze, noise, colour fringes, and finer control of sharpening, vignette and grain
+- New Film section: 19 film stocks, 6 prints, developing, halation, bloom, film grain, dust and scratches, film frames, and export of your film colours as a LUT
+- A tick finishes a light or effect. Choose the same one again to add another. Tap a ring on the photo to go back to a finished one
+- Zoom out to place lights outside the photo. They keep shining on the spot they were lighting
+- Several lights no longer darken the photo again and again
+- Up to 12 layers

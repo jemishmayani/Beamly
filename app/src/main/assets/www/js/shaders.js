@@ -37,31 +37,163 @@ vec3 emitted(sampler2D pic, vec2 from, vec2 source, float level, float far, floa
 `;
 
 export const BASE = HEAD + `
-uniform sampler2D photo;
-uniform float exposure, contrast, highlights, shadows, warmth, tint, saturation, fade, vignette, grain, sharpen;
+uniform sampler2D photo, guide, curves;
+uniform float exposure, contrast, highlights, shadows, whites, blacks, warmth, tint, vibrance, saturation;
+uniform float sharpen, sRadius, sDetail, sMask, texture_, clarity, dehaze, noise, nDetail, cnoise, defringe;
+uniform float fade, vignette, vMid, vRound, vFeather, vLights, grain, gSize, gRough, curved, mixed, graded, wBlend, wBal;
+uniform vec3 air, bands[8], wheel[4]; // bands: hue, saturation, luminance. wheel: shadows, midtones, highlights, everything
+uniform vec3 wheelTint[4];
+vec3 P(vec2 p){ return texture(photo, p).rgb; }
+float soft(float x){ return x < .8 ? x : .8 + .2 * (1. - exp((.8 - x) / .2)); }
+float cloud(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
 void main(){
-  vec3 c = texture(photo, uv).rgb;
-  if (sharpen > 0.) {
-    vec2 d = 1.2 / size;
-    vec3 n = texture(photo, uv + vec2(d.x, 0.)).rgb + texture(photo, uv - vec2(d.x, 0.)).rgb
-           + texture(photo, uv + vec2(0., d.y)).rgb + texture(photo, uv - vec2(0., d.y)).rgb;
-    c += (c - n * .25) * sharpen * 1.6;
+  vec3 c = P(uv); vec2 px = 1. / size;
+  // 1. Cleaning up
+  if (noise > 0. || cnoise > 0.) {
+    float l0 = luma(c), wide = max(size.x, size.y) / 2400.; vec3 near = c, tone = c; float a = 1., b = 1., t = mix(.16, .035, nDetail) * (.35 + noise);
+    for (int i = 0; i < 16; i++) {
+      float g = float(i) * 2.39996, r = sqrt(float(i) + .6); vec2 d = vec2(cos(g), sin(g)) * r * px;
+      vec3 n = P(uv + d * max(1., wide)); float e = (luma(n) - l0) / t, w = exp(-e * e * .5 - r * .1); near += n * w; a += w;
+      n = textureLod(photo, uv + d * 3.5 * max(1., wide), 1.5).rgb; e = (luma(n) - l0) / .14; w = exp(-e * e * .5); tone += n * w; b += w;
+    }
+    near /= a; tone /= b; c = mix(c, near, noise); float y = luma(c); vec3 k = tone - luma(tone); c = y + mix(c - y, k, cnoise);
   }
-  c = max(c, 0.) * exp2(exposure * 1.6);
-  float l = luma(c);
-  c += c * (highlights * .55) * smoothstep(.35, 1., l);
-  c += (shadows * .32) * (1. - smoothstep(0., .55, l)) * (.25 + c);
-  c *= vec3(1. + warmth * .16, 1. - tint * .10, 1. - warmth * .18);
-  c = mix(vec3(.5), c, 1. + contrast * (contrast > 0. ? .8 : .6));
+  vec3 n4 = vec3(0.); float edge = 0.;
+  if (sharpen > 0. || defringe > 0.) {
+    vec2 d = sRadius * px; vec3 e = P(uv + vec2(d.x, 0.)), w = P(uv - vec2(d.x, 0.)), n = P(uv + vec2(0., d.y)), s = P(uv - vec2(0., d.y));
+    n4 = (e + w + n + s) * .25; edge = length(vec2(luma(e) - luma(w), luma(n) - luma(s)));
+    vec3 h = P(uv) - n4; float lim = mix(.03, .3, sDetail); h = clamp(h, -lim, lim);
+    c += h * sharpen * 1.6 * mix(1., smoothstep(sMask * .06, sMask * .22 + .01, edge), min(1., sMask * 4.));
+  }
+  if (defringe > 0.) { // purple and green lines beside hard edges
+    vec2 d = 3. * px * max(1., max(size.x, size.y) / 3000.); float g = max(abs(luma(P(uv + vec2(d.x, 0.))) - luma(P(uv - vec2(d.x, 0.)))), abs(luma(P(uv + vec2(0., d.y))) - luma(P(uv - vec2(0., d.y)))));
+    float l = luma(c), f = max(min(c.r, c.b) - c.g, (c.g - max(c.r, c.b)) * .8); c = mix(c, vec3(l), defringe * smoothstep(.02, .1, f) * smoothstep(.12, .35, g));
+  }
+  float l0 = luma(c); vec4 gd = texture(guide, uv); float around = clamp(gd.r * l0 + gd.g, 0., 1.);
+  if (texture_ != 0.) {
+    float r = max(size.x, size.y) / 700., m = 0.; for (int i = 0; i < 8; i++) { float g = float(i) * .785398; m += luma(textureLod(photo, uv + vec2(cos(g), sin(g)) * r * (i % 2 == 0 ? 1. : .5) * px, max(0., log2(r * .5))).rgb); }
+    float h = l0 - m * .125; h = h / (1. + abs(h) * 9.); c += h * texture_ * (texture_ > 0. ? 1.7 : .85);
+  }
+  if (clarity != 0.) { float h = l0 - around; h /= 1. + abs(h) * 2.5; c += h * clarity * (clarity > 0. ? 1.15 : .6) * (.35 + 2.6 * l0 * (1. - l0)); }
+  if (dehaze != 0.) {
+    float k = clamp((gd.b * l0 + gd.a) / max(max(air.r, air.g), air.b), 0., 1.);
+    if (dehaze > 0.) { float t = max(.22, 1. - dehaze * .92 * k); c = (c - air) / t + air; c = mix(vec3(luma(c)), c, 1. + dehaze * .12); } else c = mix(c, vec3(luma(air)) * .97, -dehaze * (.22 + .55 * k));
+  }
+  // 2. Light
+  float gain = exp2(exposure * 1.6); c = max(c, 0.) * gain; if (exposure > 0.) { vec3 s = vec3(soft(c.r), soft(c.g), soft(c.b)); c = mix(c, s, min(1., exposure * 4.)); }
+  c *= vec3(1. + warmth * (1. + .9 * warmth * warmth) * .16, 1. - tint * (1. + .9 * tint * tint) * .10, 1. - warmth * (1. + .9 * warmth * warmth) * .18);
+  float l = luma(c), lb = mix(l, around * gain, .6);
+  if (highlights > 0.) c += c * (highlights * .55) * smoothstep(.35, 1., lb);
+  else if (lb > .35) { float x = min((lb - .35) / .65, 1.), t = x * (1. + highlights * .62 * (1. - x * x * x)); c *= mix(1., (.35 + .65 * t) / (.35 + .65 * x), 1.); } // draws bright parts down, but white stays white
+  c += (shadows * .32) * (1. - smoothstep(0., .55, lb)) * (.25 + c);
+  c *= 1. + whites * .3 * smoothstep(.25, 1., l);
+  if (blacks < 0.) c = (c + blacks * .16 * (1. - smoothstep(.0, .75, l))) ; else c += blacks * .14 * (1. - smoothstep(0., .5, l));
+  c = max(c, 0.);
+  if (contrast > 0.) { float a = 3.1 * sqrt(contrast), t = tanh(a * .5); c = tanh(a * (min(c, 1.2) - .5)) / t * .5 + .5; } else c = mix(vec3(.5), c, 1. + contrast * .6);
+  c = clamp(c, 0., 1.);
+  if (curved > 0.) c = vec3(texture(curves, vec2((c.r * 255. + .5) / 256., .5)).r, texture(curves, vec2((c.g * 255. + .5) / 256., .5)).g, texture(curves, vec2((c.b * 255. + .5) / 256., .5)).b);
+  // 3. Colour
+  if (mixed > 0.) {
+    // Which colour a spot belongs to is judged from its surroundings, so the blocks of a compressed photo never show.
+    float lp = luma(P(uv)), sum = 1., wide = max(size.x, size.y) / 2200.; vec3 near = textureLod(photo, uv, 2.).rgb;
+    for (int i = 0; i < 14; i++) { float g = float(i) * 2.39996; vec3 n = textureLod(photo, uv + vec2(cos(g), sin(g)) * sqrt(float(i) + .6) * 7.5 * max(1., wide) * px, 3.).rgb; float e = (luma(n) - lp) / .11, w = exp(-e * e); near += n * w; sum += w; }
+    near = near / sum * vec3(1. + warmth * .2, 1. - tint * .12, 1. - warmth * .22);
+    float hn = max(near.r, max(near.g, near.b)), dn = max(hn - min(near.r, min(near.g, near.b)), 1e-4), hb = (hn == near.r ? mod((near.g - near.b) / dn, 6.) : hn == near.g ? 2. + (near.b - near.r) / dn : 4. + (near.r - near.g) / dn) * 60., sb = dn / max(hn, .001);
+    float hi = max(c.r, max(c.g, c.b)), lo = min(c.r, min(c.g, c.b)), d = hi - lo;
+    if (d > .002) {
+      float h = hi == c.r ? mod((c.g - c.b) / d, 6.) : hi == c.g ? 2. + (c.b - c.r) / d : 4. + (c.r - c.g) / d; h *= 60.;
+      float at[9] = float[9](0., 30., 60., 120., 180., 230., 272., 320., 360.); vec3 m = vec3(0.);
+      for (int i = 0; i < 8; i++) if (hb >= at[i] && hb <= at[i + 1]) { float t = smoothstep(0., 1., (hb - at[i]) / (at[i + 1] - at[i])); m = mix(bands[i], bands[(i + 1) % 8], t); }
+      float s = d / max(hi, .001), w = smoothstep(.03, .38, sb), y = luma(c); h = mod(h + m.x * 32. * w + 360., 360.) / 60.;
+      vec3 q = clamp(vec3(abs(h - 3.) - 1., 2. - abs(h - 2.), 2. - abs(h - 4.)), 0., 1.); float g = d * (1. + m.y * (m.y > 0. ? 1. - .5 * s : 1.));
+      c = y + (q - luma(q)) * g; c *= 1. + m.z * .58 * w * (m.z > 0. ? 1.25 - y * .8 : 1. - .35 * smoothstep(.75, 1., y)); c = clamp(c, 0., 1.);
+    }
+  }
+  if (vibrance != 0.) { float hi = max(c.r, max(c.g, c.b)), s = (hi - min(c.r, min(c.g, c.b))) / max(hi, .01), skin = smoothstep(.0, .12, c.r - c.g) * smoothstep(-.02, .1, c.g - c.b); c = mix(vec3(luma(c)), c, 1. + vibrance * (1. - s) * (vibrance > 0. ? 1.15 - .55 * skin : 1.)); }
   c = mix(vec3(luma(c)), c, 1. + saturation);
+  if (graded > 0.) {
+    float y = clamp(luma(c) - wBal * .22, 0., 1.), o = mix(.12, .5, wBlend), s = 1. - smoothstep(.33 - o, .33 + o, y), h = smoothstep(.67 - o, .67 + o, y), m = clamp(1. - s - h, 0., 1.);
+    vec4 w = vec4(s, m, h, 1.); for (int i = 0; i < 4; i++) { float y2 = luma(c); c += wheelTint[i] * w[i] * .5 * (.25 + 3. * y2 * (1. - y2)); c += wheel[i].z * w[i] * .24 * (i == 0 ? .35 + c : i == 2 ? c : 2.4 * c * (1.2 - c)); }
+  }
+  // 4. Finish
   c = c * (1. - fade * .28) + fade * .13;
-  vec2 q = (uv - .5) * 2.;
-  c *= 1. - vignette * .75 * smoothstep(.35, 1.75, dot(q, q));
+  if (vignette != 0.) {
+    vec2 q = abs(uv - .5) * 2.; q = mix(q, q * size / min(size.x, size.y) * .82, max(vRound, 0.)); float n = mix(2., 5., max(-vRound, 0.)), r = pow(pow(q.x, n) + pow(q.y, n), 2. / n);
+    float a = mix(-.25, .95, vMid), v = vignette * .75 * smoothstep(a, a + mix(.12, 2.68, vFeather), r); v *= 1. - vLights * smoothstep(.55, .95, luma(c));
+    c = v > 0. ? c * (1. - v) : 1. - (1. - c) * (1. + v);
+  }
   if (grain > 0.) {
-    vec2 g = floor(uv * size * 1400. / max(size.x, size.y));
-    c += (hash(g + .5) + hash(g * 1.7 + 9.) - 1.) * grain * .22 * (1. - .5 * luma(c));
+    vec2 g = uv * size * mix(2400., 400., sqrt(gSize) * .7 + gSize * .01) / max(size.x, size.y); vec2 f = floor(g); float fine = hash(f + .5) + hash(f * 1.7 + 9.) - 1., lump = (cloud(g * .9) + cloud(g * .43 + 31.) - 1.) * 1.5;
+    c += mix(lump, fine, .35 + .5 * gRough) * grain * mix(.16, .28, gRough) * (1. - .5 * luma(c));
   }
   o = vec4(clamp(c, 0., 1.), 1.);
+}`;
+// ---------- film ----------
+// Bright parts, on their own. Colour is for bloom, alpha for halation.
+export const GLOW = HEAD + `
+uniform sampler2D under; uniform float halFrom, bloomFrom;
+void main(){ vec3 c = texture(under, uv).rgb; float a = mix(.25, .82, bloomFrom), b = mix(.3, .86, halFrom), l = max(luma(c), max(c.r, c.g) * .92); o = vec4(c * c * smoothstep(a, min(1., a + .35), l), smoothstep(b, min(1.02, b + .28), l)); }`;
+export const BLUR = HEAD + `
+uniform sampler2D under; uniform vec2 dir;
+void main(){ vec4 s = texture(under, uv) * .2042; s += (texture(under, uv + dir * 1.4118) + texture(under, uv - dir * 1.4118)) * .3094; s += (texture(under, uv + dir * 3.2941) + texture(under, uv - dir * 3.2941)) * .0885; o = s; }`;
+export const FILM = HEAD + `
+precision highp sampler3D;
+uniform sampler2D under, g0, g1, g2, g3; uniform sampler3D lut;
+uniform float hasLut, lutN, hal, halSize, halHue, halWide, bloom, bloomSize, bloomWarm, bloomKeep, fg, fgSize, fgSoft, fgShadow, fgMid, fgHigh, fgCol, gauge, dust, hairs, scratch, dmgSize, seed, frame, frSize, frSoft;
+float cell(ivec2 i){ uvec2 q = uvec2(i + 32768) * uvec2(1597334677u, 3812015801u); uint n = (q.x ^ q.y) * 1597334677u; n ^= n >> 15; n *= 2246822519u; n ^= n >> 13; return float(n >> 8) / 16777215.; }
+float grid(vec2 p){ ivec2 i = ivec2(floor(p)); vec2 f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(cell(i), cell(i + ivec2(1, 0)), f.x), mix(cell(i + ivec2(0, 1)), cell(i + ivec2(1, 1)), f.x), f.y); }
+vec4 big(sampler2D t, vec2 p){ // smooth enlarging, so a small glow never shows its squares
+  vec2 s = vec2(textureSize(t, 0)); p = p * s - .5; vec2 f = fract(p); p -= f; vec2 a = f * f * f, b = (1. - f) * (1. - f) * (1. - f), w0 = b / 6., w1 = (4. - 6. * f * f + 3. * a) / 6., w3 = a / 6., w2 = 1. - w0 - w1 - w3;
+  vec2 u = w0 + w1, v = w2 + w3, x = p - .5 + w1 / u, y = p + 1.5 + w3 / v; x = (x + .0) / s; y = (y + .0) / s;
+  return (texture(t, vec2(x.x, x.y) + .5 / s) * u.x + texture(t, vec2(y.x, x.y) + .5 / s) * v.x) * u.y + (texture(t, vec2(x.x, y.y) + .5 / s) * u.x + texture(t, vec2(y.x, y.y) + .5 / s) * v.x) * v.y;
+}
+vec3 hue(float h){ return clamp(abs(mod(h * 6. + vec3(0., 4., 2.), 6.) - 3.) - 1., 0., 1.); }
+float grainy(vec2 p, float s){ return (grid(p) * .5 + grid(p * 1.93 + 17.) * mix(.5, .2, s) + grid(p * .51 + 71.) * mix(.15, .4, s)) / (.5 + mix(.5, .2, s) + mix(.15, .4, s)) - .5; }
+float box(vec2 p, vec2 b, float r){ vec2 q = abs(p) - b + r; return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r; }
+void main(){
+  float L = max(size.x, size.y); vec2 p = uv * size / L; float px = max(length(dFdx(p)), length(dFdy(p))); // the long side is 1
+  vec3 c = texelFetch(under, ivec2(gl_FragCoord.xy), 0).rgb; o = vec4(c, 1.); if (uv.x < 0. || uv.y < 0. || uv.x > 1. || uv.y > 1.) return;
+  if (hal > 0. || bloom > 0.) {
+    vec4 a = big(g0, uv), b = big(g1, uv), d = big(g2, uv), e = big(g3, uv);
+    if (hal > 0.) { // light bounces off the back of the film and comes back red around bright edges, not on them
+      float s = halSize * 2., n = s < 1. ? mix(a.a, b.a, s) : mix(b.a, d.a, s - 1.), here = smoothstep(.3, .95, luma(c)); vec3 t = mix(hue(halHue), vec3(1.), .06);
+      n = 1. - exp(-n * 3.2); vec3 h = t * n * (1. - here * .85) * .95 + t * (1. - exp(-mix(d.a, e.a, .6) * 4.)) * halWide * .42 * (1. - here * .5); c = 1. - (1. - c) * (1. - clamp(h * hal * .85, 0., .95));
+    }
+    if (bloom > 0.) {
+      float s = bloomSize * 2.; vec3 g = s < 1. ? mix(b.rgb * .7 + d.rgb * .5, d.rgb * .7 + e.rgb * .5, s) : mix(d.rgb * .7 + e.rgb * .5, e.rgb * 1.2, s - 1.); g *= vec3(1. + bloomWarm * .35, 1., 1. - bloomWarm * .45);
+      g = (1. - exp(-g * 3.4)) * .68; vec3 n = 1. - (1. - c) * (1. - clamp(g * bloom, 0., .92)); float haze = luma(1. - exp(-e.rgb * 3.)) * bloom * .34 * bloomKeep; c = max(vec3(0.), (n - haze) / (1. - haze));
+    }
+  }
+  if (hasLut > 0.) c = texture(lut, clamp(c, 0., 1.) * (lutN - 1.) / lutN + .5 / lutN).rgb;
+  if (fg > 0.) {
+    float n = gauge < .5 ? 520. : gauge < 1.5 ? 900. : gauge < 2.5 ? 1500. : 2600.; n *= exp2((.5 - fgSize) * 1.8); vec2 q = p * n;
+    float foot = px * n, fine = min(1., 1.35 / max(foot, .001)), y = luma(c); // seen from far away grain evens out
+    float w = mix(mix(fgShadow, fgMid, smoothstep(.05, .45, y)), fgHigh, smoothstep(.5, .95, y)), g = grainy(q, fgSoft); vec3 k = vec3(grainy(q + 211., fgSoft), grainy(q + 431., fgSoft), grainy(q + 673., fgSoft));
+    vec3 t = mix(vec3(g), k, fgCol * .75) * mix(1., .7, fgSoft) * (gauge < .5 ? 1.25 : gauge < 1.5 ? 1.1 : 1.); c += t * fg * w * fine * .62 * (.22 + 1.6 * sqrt(max(y, 0.)) * (1. - y * .75));
+  }
+  if (dust > 0.) for (int k = 0; k < 3; k++) {
+    float n = k == 0 ? 9. : k == 1 ? 22. : 48.; vec2 g = p * n + float(k) * 13. + seed * 7.13, q; ivec2 i = ivec2(floor(g)), z = i + int(seed) * 131;
+    float h = cell(z); if (h > 1. - dust * (k == 0 ? .16 : .3)) { vec2 at = vec2(cell(z + 57), cell(z + 91)) * .6 + .2; q = fract(g) - at; float a = atan(q.y, q.x), r = mix(.015, .1, pow(cell(z + 23), 2.)) * mix(.6, 1.9, dmgSize) * (.65 + .7 * grid(vec2(cos(a), sin(a)) * 1.7 + h * 90.)); vec2 e = vec2(1., mix(.45, 1., cell(z + 7))); float v = 1. - smoothstep(r - px * n * .5, r + px * n + .012, length(q / e)); c = mix(c, cell(z + 3) > .3 ? vec3(.96, .95, .92) : vec3(.05), v * mix(.5, .95, cell(z + 11))); }
+  }
+  if (hairs > 0.) for (int k = 0; k < 10; k++) if (float(k) < hairs * 10. + .5) {
+    ivec2 z = ivec2(k * 17 + int(seed) * 71, 5 + k); vec2 at = vec2(cell(z), cell(z + 3)) * size / L; float t = cell(z + 9) * 6.283, R = mix(.02, .09, cell(z + 13)) * mix(.6, 1.8, dmgSize), span = mix(.5, 2.1, cell(z + 21)); vec2 d = p - at; float a = atan(d.y, d.x), wob = (grid(vec2(a * 2.3 + float(k) * 9., 3.)) - .5) * R * .8, da = abs(mod(a - t + 9.42478, 6.28318) - 3.14159), w = mix(.0004, .0009, cell(z + 29)) * mix(.7, 1.6, dmgSize);
+    float v = (1. - smoothstep(w, w + px * 1.2 + .0003, abs(length(d) - R - wob))) * (1. - smoothstep(span, span + .12, da)); c = mix(c, cell(z + 33) > .35 ? vec3(.94, .93, .9) : vec3(.06), v * .85);
+  }
+  if (scratch > 0.) for (int k = 0; k < 12; k++) if (float(k) < scratch * 12. + .5) {
+    ivec2 z = ivec2(k * 29 + int(seed) * 37, 77 + k); float x = cell(z) * size.x / L, y0 = cell(z + 5), len = mix(.12, 1.1, cell(z + 8)), w = mix(.0004, .0011, cell(z + 11)) * mix(.7, 1.8, dmgSize); float dx = abs(p.x - x - (grid(vec2(p.y * 5., float(k) * 7.)) - .5) * .004);
+    float v = (1. - smoothstep(w, w + px * 1.2 + .0002, dx)) * smoothstep(.0, .05, uv.y - y0 + len * .5) * smoothstep(.0, .05, y0 + len * .5 - uv.y) * smoothstep(.25, .5, grid(vec2(p.y * 38., float(k) * 3.))); c = mix(c, cell(z + 19) > .4 ? vec3(.95, .97, .9) : vec3(.5, .85, .55), v * .75);
+  }
+  if (frame > .5) {
+    vec2 s = size / L, m = p - s * .5; float w = mix(.012, .085, frSize), r = .006 + .012 * frSoft, rough = (grid(p * 60. + 5.) - .5) * .0022 + (grid(p * 260.) - .5) * .0009; bool land = size.x >= size.y; vec2 a = land ? vec2(p.x, m.y) : vec2(p.y, m.x); float half_ = land ? s.y * .5 : s.x * .5;
+    vec2 b = s * .5 - w; vec3 paint = vec3(.018, .016, .015); float hole = 1e3;
+    if (frame > 1.5 && frame < 3.5) { // room for the holes along the film's edges
+      float band = w * 2.1; b = land ? vec2(s.x * .5 - w * .55, s.y * .5 - band) : vec2(s.x * .5 - band, s.y * .5 - w * .55); float step_ = w * (frame < 2.5 ? 1.55 : 3.4), n = max(1., floor(1. / step_ + .5)); step_ = 1. / n;
+      vec2 h = vec2(mod(a.x, step_) - step_ * .5, (frame < 2.5 ? abs(a.y) : -a.y) - half_ + band * .5); hole = box(h, frame < 2.5 ? vec2(w * .36, w * .5) : vec2(w * .5, w * .62), w * .14);
+    } else if (frame > 3.5) { b = s * .5 - vec2(w, w); b.y -= w * 1.1; m.y += w * 1.1; paint = vec3(.955, .95, .935); rough *= .3; r = .003; }
+    float d = box(m, b, r) + rough, f = .0006 + .012 * frSoft * (frame > 3.5 ? .12 : 1.) + px; float out_ = smoothstep(-f, f * .4, d);
+    c = mix(c, paint * (frame > 3.5 ? .985 + .03 * grid(p * 420.) : 1.), out_); if (frame > 1.5 && frame < 3.5) c = mix(c, vec3(.93, .92, .89), 1. - smoothstep(-px, px, hole));
+  }
+  o = vec4(clamp(c + (hash(uv * 733. + .11) - .5) / 255., 0., 1.), 1.);
 }`;
 
 export const EFFECT = HEAD + EMIT + `
@@ -167,7 +299,7 @@ void main(){
     vec3 e = emitted(photo, uv, light, level, r * .55, soft); shape = 1.; own = e * 9. * streak * aimed;
   } else if (mode < 1.5) {
     // A cone that is bright and narrow at the lamp, then widens, thins out and melts at its sides. It lands at the second handle.
-    float open = tan(mix(.04, .9, spread)), far = max(length(aim * k - l), .06), a = max(along, 0.), w = .012 + a * open, q = side / w;
+    float far = max(length(aim * k - l), .06), open = tan(mix(.04, .9, spread)) * pow(min(1., .85 / far), .8), a = max(along, 0.), w = .012 + a * open, q = side / w;
     float cone = exp(-pow(q, mix(4.5, 1.7, soft))) * smoothstep(-.015, .05, along) * (1. - smoothstep(far * .85, far * (1.1 + 1.3 * reach), along));
     float n = dot(d, vec2(-dir.y, dir.x)) / w, shaft = noise(vec2(n * 2.6 + 40., 7.)) * .6 + noise(vec2(n * 7. + 90., 3.)) * .4;
     shape = cone * pow(.07 / (w + .058), .42) * mix(.5 + shaft, 1., .45 + .5 * soft) + .55 * exp(-dist * 26.) + .22 * exp(-dist * 9.);
@@ -217,9 +349,13 @@ void main(){
 // Liquid glass. Each panel bends, blurs and tints what is behind it, with a lit rim.
 // The photo on a plain surround (#191b1d, the same as the page), so nothing tints the colours being edited.
 export const SHOW = HEAD + `
-uniform sampler2D under, was; uniform float mixed;
+uniform sampler2D under, was; uniform float mixed, monitor;
 void main(){
   if (uv.x < 0. || uv.y < 0. || uv.x > 1. || uv.y > 1.) { o = vec4(25., 27., 29., 255.) / 255.; return; }
-  ivec2 p = ivec2(gl_FragCoord.xy);
-  o = vec4(mix(texelFetch(was, p, 0).rgb, texelFetch(under, p, 0).rgb, mixed) + (hash(uv * 511. + .37) - .5) / 255., 1.);
+  ivec2 p = ivec2(gl_FragCoord.xy); vec3 c = mix(texelFetch(was, p, 0).rgb, texelFetch(under, p, 0).rgb, mixed);
+  if (monitor > 1.5) { // false colours: one for each step of brightness
+    float l = luma(c); vec3 g = vec3(l * .8 + .06);
+    c = l < .015 ? vec3(.42, .1, .6) : l < .07 ? vec3(.1, .25, .85) : l < .16 ? vec3(.1, .6, .75) : l > .38 && l < .46 ? vec3(.2, .7, .3) : l > .54 && l < .64 ? vec3(.95, .6, .66) : l > .985 ? vec3(.9, .08, .1) : l > .93 ? vec3(.98, .5, .1) : l > .82 ? vec3(.97, .87, .2) : g;
+  } else if (monitor > .5) { float hi = max(c.r, max(c.g, c.b)), lo = min(c.r, min(c.g, c.b)); if (hi > .995) c = vec3(1., .16, .2); else if (hi < .012 || (lo < .004 && hi < .05)) c = vec3(.15, .4, 1.); }
+  o = vec4(c + (hash(uv * 511. + .37) - .5) / 255., 1.);
 }`;
