@@ -1,6 +1,7 @@
 // Draws the photo, its adjustments and every layer with WebGL 2.
 import { EFFECTS } from './effects.js';
 import { VERT, BASE, EFFECT, LIGHT, GLOW, BLUR, FILM, SHOW } from './shaders.js';
+import { mount, WHOLE } from './frames.js';
 import { ZERO, guide, curved, curveTable, filmOn, lutOn, lutKey, cube, hue3, used, MIX, GRADE } from './grade.js';
 
 const BLEND = { screen: 0, multiply: 1, normal: 2, add: 3, overlay: 4, softlight: 5 };
@@ -256,12 +257,14 @@ export class Engine {
     }
     if (!small && filmOn(doc.film)) { // the film stage comes last, over the photo and everything added to it
       const f = doc.film, g = f.hal || f.bloom ? this.glow(doc, get) : [], has = this.lut(f, this.fast); if (!this.maps.lut) this.keepMap('lut', this.table(2, 2, new Float32Array(32), 2));
-      this.pass('FILM', this.buf[1 - i], region, flip, { ...f, hasLut: has, lutN: this.lutN || 2 }, { under: this.buf[i].t, lut: this.maps.lut, g0: g[0], g1: g[1], g2: g[2], g3: g[3] }); i = 1 - i;
+      this.pass('FILM', this.buf[1 - i], region, flip, { ...f, frame: 0, outer: [1, 1], ...mount(f, this.w, this.h)?.uni, sheet: this.sheet(doc), hasLut: has, lutN: this.lutN || 2 }, { under: this.buf[i].t, lut: this.maps.lut, g0: g[0], g1: g[1], g2: g[2], g3: g[3] }); i = 1 - i;
     }
     return i;
   }
 
   // Draws the visible region. Effects that are still loading appear as soon as they arrive.
+  // The part of the picture that ends up in the file: the photo, or the photo in its frame.
+  sheet(doc) { return mount(doc.film, this.w, this.h)?.sheet || WHOLE; }
   draw(doc, region, w, h, full, steps, soft) {
     if (this.lost || !this.photo) return;
     if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
@@ -279,7 +282,7 @@ export class Engine {
     this.fast = this.hurry; this.at = this.compose(doc, region, 1, get, steps); this.fast = false; this.seen = region;
     const t0 = performance.now(), step = () => {
       if (n !== this.shows || this.lost || this.at < 0) return; const t = same ? Math.min(1, (performance.now() - t0) / 240) : 1;
-      this.pass('SHOW', null, region, 1, { mixed: t * (2 - t), monitor: this.watch }, { under: this.buf[this.at].t, was: (same ? this.past : this.buf[this.at]).t }); if (t < 1) requestAnimationFrame(step);
+      this.pass('SHOW', null, region, 1, { mixed: t * (2 - t), monitor: this.watch, sheet: this.sheet(doc) }, { under: this.buf[this.at].t, was: (same ? this.past : this.buf[this.at]).t }); if (t < 1) requestAnimationFrame(step);
     }; step();
     if (!sharp) for (const k of [...this.tex.keys()]) if (k.endsWith('@full') && this.tex.get(k).t && this.tex.get(k.slice(0, -5))?.t) this.drop(k);
     this.trim(ids);
@@ -287,13 +290,13 @@ export class Engine {
 
   // Four true-size pieces of the finished picture, enough to tell how large the saved file will be.
   async sample(doc, W, H) {
-    const gl = this.gl, w = Math.min(512, W >> 1), h = Math.min(512, H >> 1), out = document.createElement('canvas'), x = out.getContext('2d', { willReadFrequently: true });
+    const gl = this.gl, w = Math.min(512, W >> 1), h = Math.min(512, H >> 1), out = document.createElement('canvas'), x = out.getContext('2d', { willReadFrequently: true }), S = this.sheet(doc);
     for (const y of doc.layers) if (y.on && y.fx) await this.load(y.fx, false);
     out.width = w * 2; out.height = h * 2; const px = new Uint8Array(w * h * 4);
     try {
       for (let n = 0; n < 4; n++) {
         const a = n & 1, b = n >> 1, l = (W * (a + .5) - w) / 2 | 0, t = (H * (b + .5) - h) / 2 | 0;
-        this.aside(w, h, () => { gl.bindFramebuffer(gl.FRAMEBUFFER, this.buf[this.compose(doc, [l / W, t / H, w / W, h / H], -1, y => this.tex.get(y.fx)?.t)].f); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px); });
+        this.aside(w, h, () => { gl.bindFramebuffer(gl.FRAMEBUFFER, this.buf[this.compose(doc, [S[0] + l / W * S[2], S[1] + t / H * S[3], w / W * S[2], h / H * S[3]], -1, y => this.tex.get(y.fx)?.t)].f); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px); });
         x.putImageData(new ImageData(new Uint8ClampedArray(px), w, h), a * w, b * h); await new Promise(r => setTimeout(r));
       }
     } finally { gl.bindFramebuffer(gl.FRAMEBUFFER, null); }
@@ -302,7 +305,7 @@ export class Engine {
 
   // Saves in tiles, so a 16-megapixel photo never needs one huge buffer.
   async render(doc, W, H, progress) {
-    const gl = this.gl, T = Math.min(1024, Math.max(W, H, 64)), out = document.createElement('canvas'), x = out.getContext('2d', { willReadFrequently: true }), layers = doc.layers.filter(y => y.on && y.fx), ids = [...new Set(layers.map(y => y.fx))];
+    const gl = this.gl, T = Math.min(1024, Math.max(W, H, 64)), out = document.createElement('canvas'), x = out.getContext('2d', { willReadFrequently: true }), layers = doc.layers.filter(y => y.on && y.fx), ids = [...new Set(layers.map(y => y.fx))], S = this.sheet(doc);
     out.width = W; out.height = H;
     const full = ids.length <= 3 && Math.max(W, H) > 2048;
     for (const id of ids) await this.load(id, full);
@@ -310,7 +313,7 @@ export class Engine {
     try {
       for (let ty = 0; ty < H; ty += T) for (let tx = 0; tx < W; tx += T) {
         this.aside(T, T, () => {
-          const i = this.compose(doc, [tx / W, ty / H, T / W, T / H], -1, y => this.tex.get(y.fx + (full ? '@full' : ''))?.t);
+          const i = this.compose(doc, [S[0] + tx / W * S[2], S[1] + ty / H * S[3], T / W * S[2], T / H * S[3]], -1, y => this.tex.get(y.fx + (full ? '@full' : ''))?.t);
           gl.bindFramebuffer(gl.FRAMEBUFFER, this.buf[i].f); gl.readPixels(0, 0, T, T, gl.RGBA, gl.UNSIGNED_BYTE, px);
         });
         if (this.lost || gl.isContextLost()) throw new Error('memory');

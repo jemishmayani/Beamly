@@ -1,6 +1,7 @@
-- Adjust is now sorted into four sections: Tone, Balance, Colour and Finish. New: whites, blacks, tone curve, vibrance, colour mixer, colour grading, texture, clarity, dehaze, noise, colour fringes, and finer control of sharpening, vignette and grain
-- New Film section: 19 film stocks, 6 prints, developing, halation, bloom, film grain, dust and scratches, film frames, and export of your film colours as a LUT
-- A tick finishes a light or effect. Choose the same one again to add another. Tap a ring on the photo to go back to a finished one
-- Zoom out to place lights outside the photo. They keep shining on the spot they were lighting
-- Several lights no longer darken the photo again and again
-- Up to 12 layers
+- Hold a finger on the photo to see it before your edits
+- Adjust and Film are easier to read: sections along the bottom, pages at the top, sliders in cards. Finer settings open inside their own slider with the arrow
+- 28 frames in place of 4: film formats, instant prints and paper borders, with colours. Drag and pinch the picture to place it in the frame
+- Tap any slider twice, or its name, to reset it
+- A better curve: wider, thinner lines, colour buttons, and numbers for the point you hold
+- Keep your own films with a name, or make a LUT file, from one clear button
+- Shuffle in Damage now gives new marks every time

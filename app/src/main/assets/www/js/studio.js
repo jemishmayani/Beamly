@@ -1,37 +1,58 @@
 // The Adjust and Film panels. Adjust changes the photo itself. Film treats the finished picture as if it had been shot and printed on film.
 import * as G from './grade.js';
 import { hue3 } from './grade.js';
+import { FRAMES, GROUPS, tonesOf, mount } from './frames.js';
+import { morph } from './motion.js';
 export const SECTIONS = {
   adjust: [['tone', 'Tone'], ['balance', 'Balance'], ['colour', 'Colour'], ['finish', 'Finish']],
   film: [['stock', 'Stock'], ['develop', 'Develop'], ['print', 'Print'], ['halation', 'Halation'], ['bloom', 'Bloom'], ['grain', 'Grain'], ['damage', 'Damage'], ['frame', 'Frame']],
 };
-const PAGES = { tone: [['', 'Basic'], ['curve', 'Curve']], colour: [['', 'Basic'], ['mixer', 'Mixer'], ['grading', 'Grading']] };
+// Three levels, each with its own look: sections along the bottom, pages in a switch at the top, and cards that hold sliders.
+// A slider with finer settings has an arrow. They open inside its card, on a darker ground.
+const PAGES = { tone: [['', 'Basic'], ['curve', 'Curve']], colour: [['', 'Basic'], ['mixer', 'Mixer'], ['grading', 'Grading']], frame: GROUPS };
+const LAYOUT = {
+  tone: [['', 'exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks']], balance: [['White balance', 'warmth', 'tint']], colour: [['Strength', 'vibrance', 'saturation']],
+  finish: [['Detail', 'sharpen', 'texture', 'clarity', 'dehaze'], ['Clean up', 'noise', 'cnoise', 'defringe'], ['Style', 'fade', 'vignette', 'grain']],
+  develop: [['Developer', 'devContrast', 'separation', 'boost'], ['Black and white points', 'black', 'white'], ['Highlights', 'comp']], print: [['Printing', 'pExp', 'pContrast', 'pDense'], ['Colour filters', 'cyan', 'magenta', 'yellow'], ['Toning', 'toning']],
+};
+// key of the main slider: the keys of its finer settings, in order
+const FINER = {}; for (const l of [G.FINISH, ...Object.values(G.FILM)]) { let m = ''; for (const c of l) if (c[0][0] === '>') (FINER[m] ||= []).push(c[0].slice(1)); else m = c[0]; }
 const css = h => `rgb(${hue3(h).map(v => Math.round(v * 215 + 25)).join()})`, grad = (...c) => `linear-gradient(90deg,${c.join()})`;
 const DEF = Object.fromEntries([...G.ADJ, ...G.FILMS].map(c => [c[0], c]));
 
 export function studio(x) { // x: what the app lends this file
-  const last = { adjust: 'tone', film: 'stock' }, s = { page: '', chan: 'cA', band: 0, zone: 's', pick: '' }; let hist = null, tap = ['', 0], drag = null;
+  const last = { adjust: 'tone', film: 'stock' }, s = { page: '', chan: 'cA', band: 0, zone: 's', pick: '', open: '', pt: -1, group: 'film' }; let hist = null, tap = ['', 0], drag = null;
   const lane = { warmth: grad('#4f8dff', '#8a8f94', '#ffb33d'), tint: grad('#45c26b', '#8a8f94', '#d95fd0'), saturation: grad('#7b7f84', '#8a7a70', '#ff5a4d'), vibrance: grad('#7b7f84', '#7a8a84', '#4dc3ff'), cyan: grad('#3fd0e0', '#8a8f94', '#f2564a'), magenta: grad('#dd5fd2', '#8a8f94', '#4cc96d'), yellow: grad('#f0d33c', '#8a8f94', '#4d7dff'), bloomWarm: grad('#4f8dff', '#8a8f94', '#ffb33d'), toneHue: grad(...[0, 1, 2, 3, 4, 5, 6].map(i => css(i / 6))), halHue: grad(css(0), css(.085), css(.17)) };
-  const line = (a, c, sub, g = lane[c[0]]) => { const v = x.doc[a][c[0]] ?? c[4]; return `<div class="ln${sub ? ' sub' : ''}"><button data-a="zero" data-v="${a}:${c[0]}">${c[1]}</button>${x.range(a, c[0], c[1], c[2], c[3], v, c[4]).replace('style="', `${g ? 'class="lane" ' : ''}style="${g ? `--g:${g};` : ''}`)}<output>${G.text(c, v)}</output></div>`; };
-  const lines = (a, l) => { let on = true; return G.defs(l).map(({ c, sub }) => { if (!sub) on = (x.doc[a][c[0]] ?? c[4]) !== c[4]; return sub && !on ? '' : line(a, c, sub); }).join(''); };
+  const val = (a, k) => x.doc[a][k] ?? DEF[k][4];
+  const line = (a, k, { name = DEF[k][1], more = false, g = lane[k] } = {}) => {
+    const c = DEF[k], v = val(a, k), r = x.range(a, k, name, c[2], c[3], v, c[4], c[4]).replace('style="', `${g ? 'class="lane" ' : ''}style="${g ? `--g:${g};` : ''}`);
+    return `<div class="ln"><span class="nm">${name}</span>${r}<output>${G.text(c, v)}</output>${more ? `<button class="more" data-a="more" data-v="${k}" aria-label="Finer settings for ${name}" aria-expanded="${s.open === k}">${x.ic('down')}</button>` : ''}</div>`;
+  };
+  const finer = (a, k) => `<div class="finer${val(a, k) === DEF[k][4] ? ' idle' : ''}" data-of="${k}">${FINER[k].map(q => line(a, q)).join('')}</div>`;
+  const box = (title, h, cls = '') => `<section class="box ${cls}">${title ? `<h4>${title}</h4>` : ''}${h}</section>`;
+  const boxes = (a, l) => l.map(([title, ...keys]) => box(title, keys.map(k => line(a, k, { more: !!FINER[k] }) + (FINER[k] && s.open === k ? finer(a, k) : '')).join(''), keys.some(k => FINER[k]) ? 'has' : '')).join('');
   const list = h => `<div class="list" data-k="list">${h}</div>`, chips = (k, a, l, now) => x.row(k, l.map(([v, n]) => x.btn(a, v, n, String(v) === String(now))).join(''));
 
   // ---------- curve ----------
   const pts = () => x.doc.adj[s.chan] || G.LINE;
-  function curveSvg() {
-    const f = G.curve(pts()), col = G.CURVES.find(c => c[0] === s.chan)[2]; let d = ''; for (let i = 0; i <= 64; i++) d += `${i ? 'L' : 'M'}${(i / .64).toFixed(1)} ${(100 - f(i / 64) * 100).toFixed(1)}`;
-    const h = hist?.[G.CURVES.findIndex(c => c[0] === s.chan)], top = h ? [...h].sort((a, b) => b - a)[3] || 1 : 1;
-    return `<svg data-curve viewBox="-5 -5 110 110" role="img" aria-label="Tone curve"><rect width="100" height="100" fill="#1f2224"/>${h ? `<path d="M0 100${[...h].map((v, i) => `L${(i / .63).toFixed(1)} ${(100 - Math.min(1, v / top) * 88).toFixed(1)}`).join('')}L100 100Z" fill="${col}" opacity=".16"/>` : ''}<path d="M25 0V100M50 0V100M75 0V100M0 25H100M0 50H100M0 75H100M0 100L100 0" stroke="#fff" stroke-opacity=".13" stroke-width=".6" fill="none"/><path d="${d}" stroke="${col}" stroke-width="1.8" fill="none"/>${pts().map((p, i) => `<circle cx="${p[0] * 100}" cy="${100 - p[1] * 100}" r="${drag?.i === i ? 4.4 : 3.2}" fill="${col}" stroke="#191b1d" stroke-width="1.2"/>`).join('')}</svg>`;
+  // The graph stretches to the space there is. Lines keep their thickness, and the points are separate so they stay round.
+  const path = f => { let d = ''; for (let i = 0; i <= 96; i++) d += `${i ? 'L' : 'M'}${(i / .96).toFixed(2)} ${(100 - f(i / 96) * 100).toFixed(2)}`; return d; };
+  function graph() {
+    const n = G.CURVES.findIndex(c => c[0] === s.chan), col = G.CURVES[n][2], h = hist?.[n], top = h ? [...h].sort((a, b) => b - a)[3] || 1 : 1, p = pts(), q = p[s.pt];
+    const others = G.CURVES.filter(c => c[0] !== s.chan && x.doc.adj[c[0]]).map(c => `<path d="${path(G.curve(x.doc.adj[c[0]]))}" stroke="${c[2]}" stroke-opacity=".4" class="thin"/>`).join('');
+    return `<svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="Tone curve">${h ? `<path class="hist" d="M0 100${[...h].map((v, i) => `L${(i / .63).toFixed(1)} ${(100 - Math.min(1, v / top) * 84).toFixed(1)}`).join('')}L100 100Z" style="fill:${col}"/>` : ''}<path d="M25 0V100M50 0V100M75 0V100M0 25H100M0 50H100M0 75H100" stroke="#fff" stroke-opacity=".09" class="hair"/><path d="M0 100L100 0" stroke="#fff" stroke-opacity=".22" stroke-dasharray="3 4" class="hair"/>${others}<path d="${path(G.curve(p))}" stroke="${col}" class="now"/></svg>${p.map((v, i) => `<i class="pt" style="left:${v[0] * 100}%;top:${100 - v[1] * 100}%;--c:${col}" aria-current="${s.pt === i}"></i>`).join('')}<output>${q ? `In ${Math.round(q[0] * 255)}&ensp;Out ${Math.round(q[1] * 255)}` : ''}</output>`;
   }
-  const redraw = () => { const n = x.$('panel').querySelector('[data-curve]'); if (n) n.outerHTML = curveSvg(); };
-  function curveDown(e, svg) {
-    e.preventDefault(); const r = svg.getBoundingClientRect(), at = e => [(e.clientX - r.left) / r.width * 1.1 - .05, 1 - ((e.clientY - r.top) / r.height * 1.1 - .05)], cl = v => Math.min(1, Math.max(0, v)), [u, v] = at(e);
-    let p = pts().map(q => [...q]), i = p.findIndex(q => Math.hypot(q[0] - u, q[1] - v) < .1); const now = performance.now(), mark = 'pt' + i;
-    if (i >= 0 && tap[0] === mark && now - tap[1] < 340) { x.push(); if (i > 0 && i < p.length - 1) p.splice(i, 1); else p[i] = i ? [1, 1] : [0, 0]; keep(p); tap = ['', 0]; x.panel(); x.draw(); return; }
-    tap = [mark, now]; let pushed = false; const start = () => { if (!pushed) { x.push(); pushed = true; x.busy(true); } };
-    if (i < 0) { if (p.length > 9) return x.note('That’s the most points a curve can have'); start(); i = p.findIndex(q => q[0] > u); if (i < 1) i = i < 0 ? p.length - 1 : 1; p.splice(i, 0, [cl(u), cl(v)]); keep(p); }
-    drag = { i }; redraw(); x.draw(); const from = p[i].slice();
-    const move = e => { const [a, b] = at(e); if (!pushed && Math.hypot(a - u, b - v) < .015) return; start(); const lo = i ? p[i - 1][0] + .03 : 0, hi = i < p.length - 1 ? p[i + 1][0] - .03 : 1; p[i] = [Math.min(hi, Math.max(lo, cl(from[0] + a - u))), cl(from[1] + b - v)]; keep(p.map(q => [...q])); redraw(); x.draw(); };
+  const redraw = () => { const n = x.$('panel').querySelector('[data-curve]'); if (n) morph(n, graph()); };
+  function curveDown(e, plot) {
+    e.preventDefault(); const r = plot.getBoundingClientRect(), at = e => [(e.clientX - r.left) / r.width, 1 - (e.clientY - r.top) / r.height], cl = v => Math.min(1, Math.max(0, v)), [u, v] = at(e), far = q => Math.hypot((q[0] - u) * r.width, (q[1] - v) * r.height);
+    let p = pts().map(q => [...q]), i = p.reduce((b, q, k) => far(q) < 26 && (b < 0 || far(q) < far(p[b])) ? k : b, -1); const now = performance.now(), mark = 'pt' + i;
+    if (i >= 0 && tap[0] === mark && now - tap[1] < 340) { x.push(); if (i > 0 && i < p.length - 1) { p.splice(i, 1); s.pt = -1; } else p[i] = i ? [1, 1] : [0, 0]; keep(p); tap = ['', 0]; x.panel(); x.draw(); return; }
+    let pushed = false; const start = () => { if (!pushed) { x.push(); pushed = true; x.busy(true); } };
+    if (i < 0) { // near the line: take hold of it without a jump
+      if (p.length > 9) return x.note('That’s the most points a curve can have'); start(); const f = G.curve(p), a = cl(u), on = Math.abs(f(a) - v) * r.height < 30; i = p.findIndex(q => q[0] > a); if (i < 1) i = i < 0 ? p.length - 1 : 1; p.splice(i, 0, [a, on ? f(a) : cl(v)]); keep(p);
+    }
+    tap = ['pt' + i, now]; s.pt = i; drag = { i }; redraw(); x.draw(); const from = p[i].slice();
+    const move = e => { const [a, b] = at(e); if (Math.hypot((a - u) * r.width, (b - v) * r.height) < 4) return; tap = ['', 0]; start(); const lo = i ? p[i - 1][0] + .02 : 0, hi = i < p.length - 1 ? p[i + 1][0] - .02 : 1; p[i] = [Math.min(hi, Math.max(lo, cl(from[0] + a - u))), cl(from[1] + b - v)]; keep(p.map(q => [...q])); redraw(); x.draw(); };
     const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); drag = null; if (pushed) x.busy(false); x.panel(); x.draw(); };
     addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
   }
@@ -46,35 +67,53 @@ export function studio(x) { // x: what the app lends this file
   }
 
   // ---------- panels ----------
+  const swatches = (a, l, now) => `<div class="tones">${l.map(([name, c], i) => `<button class="sw" data-a="${a}" data-v="${i}" style="--c:rgb(${c.map(v => Math.round(v * 255)).join()})" aria-label="${name}" aria-pressed="${now === i}"></button>`).join('')}</div>`;
+  const RGB = '<svg viewBox="0 0 24 24" aria-hidden="true" style="isolation:isolate"><circle cx="12" cy="8.4" r="5.8" fill="#ff5147"/><circle cx="8.2" cy="14.9" r="5.8" fill="#35c46e" style="mix-blend-mode:screen"/><circle cx="15.8" cy="14.9" r="5.8" fill="#4d8dff" style="mix-blend-mode:screen"/></svg>';
+  const channel = c => `<button class="ch${x.doc.adj[c[0]] ? ' on' : ''}" data-a="chan" data-v="${c[0]}" aria-label="${c[1] === 'All' ? 'All colours' : c[1]}" aria-pressed="${s.chan === c[0]}">${c[0] === 'cA' ? RGB : `<b style="background:${c[2]}"></b>`}</button>`;
   const adjust = {
-    tone: () => s.page === 'curve' ? `<div class="curve">${curveSvg()}<div>${G.CURVES.map(c => `<button class="t" data-a="chan" data-v="${c[0]}" aria-pressed="${s.chan === c[0]}">${c[1]}</button>`).join('')}</div></div>`
-      : list(lines('adj', G.TONE) + `<div class="ln pick"><span>Check</span>${chips('ck', 'watch', [[0, 'Off'], [1, 'Clipping'], [2, 'False colours']], x.eng.watch)}</div>`),
-    balance: () => list(lines('adj', G.BALANCE) + x.row('wb', x.btn('white', 'none', 'As taken', !G.used(x.doc.adj, G.ZERO, G.PARTS.balance)) + x.btn('white', 'pick', 'Pick a grey', s.pick === 'white') + [['sun', 'Sunny'], ['cloud', 'Cloudy'], ['lamp', 'Lamp light'], ['tube', 'Tube light']].map(([k, n]) => x.btn('white', k, n, WB[k] && x.doc.adj.warmth === WB[k][0] && x.doc.adj.tint === WB[k][1])).join(''))),
+    tone: () => s.page === 'curve' ? `<div class="curve"><div class="plot" data-curve>${graph()}</div><div class="chs">${G.CURVES.map(channel).join('')}</div></div>`
+      : list(boxes('adj', LAYOUT.tone) + box('Show lost detail', chips('ck', 'watch', [[0, 'Off'], [1, 'Clipping'], [2, 'False colours']], x.eng.watch))),
+    balance: () => list(boxes('adj', LAYOUT.balance) + box('Light in the photo', x.row('wb', x.btn('white', 'none', 'As taken', !G.used(x.doc.adj, G.ZERO, G.PARTS.balance)) + x.btn('white', 'pick', 'Pick a grey', s.pick === 'white') + [['sun', 'Sunny'], ['cloud', 'Cloudy'], ['lamp', 'Lamp light'], ['tube', 'Tube light']].map(([k, n]) => x.btn('white', k, n, WB[k] && x.doc.adj.warmth === WB[k][0] && x.doc.adj.tint === WB[k][1])).join('')))),
     colour: () => {
-      if (s.page === 'mixer') { const b = G.BANDS[s.band], q = d => css(((b[1] + d) / 360 + 1) % 1), c = k => G.MIX[s.band * 3 + k];
-        return `<div class="bands">${G.BANDS.map((b, i) => `<button class="sw${G.used(x.doc.adj, G.ZERO, [0, 1, 2].map(k => G.MIX[i * 3 + k][0])) ? ' on' : ''}" data-a="band" data-v="${i}" style="--c:${css(b[1] / 360)}" aria-label="${b[0]}" aria-pressed="${s.band === i}"></button>`).join('')}</div>` + list(line('adj', c(0), 0, grad(q(-32), q(0), q(32))) + line('adj', c(1), 0, grad('#777b80', q(0))) + line('adj', c(2), 0, grad('#17191b', q(0), '#eef1f4'))); }
+      if (s.page === 'mixer') { const b = G.BANDS[s.band], q = d => css(((b[1] + d) / 360 + 1) % 1), c = 'x' + s.band;
+        return `<div class="bands">${G.BANDS.map((b, i) => `<button class="sw${G.used(x.doc.adj, G.ZERO, [0, 1, 2].map(k => G.MIX[i * 3 + k][0])) ? ' on' : ''}" data-a="band" data-v="${i}" style="--c:${css(b[1] / 360)}" aria-label="${b[0]}" aria-pressed="${s.band === i}"></button>`).join('')}</div>` + list(box(b[0], line('adj', c + 'h', { g: grad(q(-32), q(0), q(32)) }) + line('adj', c + 's', { g: grad('#777b80', q(0)) }) + line('adj', c + 'l', { g: grad('#17191b', q(0), '#eef1f4') }))); }
       if (s.page === 'grading') { const z = 'w' + s.zone, a = x.doc.adj, h = a[z + 'h'] * 6.28318, q = a[z + 's'] * 50;
-        return chips('zn', 'zone', G.ZONES, s.zone) + `<div class="grade"><div class="wheel" data-wheel role="img" aria-label="Colour wheel"><i style="left:${50 + Math.cos(h) * q}%;top:${50 + Math.sin(h) * q}%"></i></div>${list(line('adj', DEF[z + 'l']) + line('adj', DEF.wBlend) + line('adj', DEF.wBal))}</div>`; }
-      return list(lines('adj', G.COLOUR));
+        return chips('zn', 'zone', G.ZONES, s.zone) + `<div class="grade"><div class="wheel" data-wheel role="img" aria-label="Colour wheel"><i style="left:${50 + Math.cos(h) * q}%;top:${50 + Math.sin(h) * q}%"></i></div>${list(line('adj', z + 'l') + line('adj', 'wBlend') + line('adj', 'wBal'))}</div>`; }
+      return list(boxes('adj', LAYOUT.colour));
     },
-    finish: () => list(lines('adj', G.FINISH)),
+    finish: () => list(boxes('adj', LAYOUT.finish)),
   };
-  const cards = (kind, l) => x.row(kind, x.card(kind, '', 'None', !x.doc.film[kind], `<img src="${x.thumb}" alt="">`, '', '') + Object.entries(l).map(([k, m]) => x.card(kind, k, m.n, x.doc.film[kind] === k, `<img data-f="${kind}:${k}" src="${made.get(kind + k) || x.thumb}" alt="">`, '', '')).join(''));
+  // The frame belongs to one photo, so a kept film leaves it out.
+  const own = k => /^fr/.test(k), like = m => !G.used({ ...G.FILM0, ...m.film }, x.doc.film, Object.keys(G.FILM0).filter(k => !own(k)));
+  const pic = (kind, k) => `<img data-f="${kind}:${k}" src="${made.get(kind + ':' + k) || x.thumb}" alt="">`, bare = `<img src="`;
+  const cards = (kind, l) => x.row(kind, x.card(kind, '', 'None', !x.doc.film[kind], `${bare}${x.thumb}" alt="">`, '', '') + (kind === 'stock' ? x.films.map(m => x.card('myfilm', m.id, m.name, like(m), pic('mine', m.id), '', 'bin')).join('') : '') + Object.entries(l).map(([k, m]) => x.card(kind, k, m.n, x.doc.film[kind] === k, pic(kind, k), '', '')).join(''));
+  const single = (k, title) => list(box('', line('film', k, { name: 'Amount' })) + box(title, FINER[k].map(q => line('film', q)).join(''), val('film', k) ? '' : 'idle'));
   const film = {
-    stock: () => list(cards('stock', G.STOCKS) + (x.doc.film.stock ? line('film', DEF.amount) : '') + line('film', DEF.push)),
-    develop: () => list(lines('film', G.FILM.develop)),
-    print: () => list(cards('print', G.PRINTS) + lines('film', G.FILM.print)),
-    halation: () => list(lines('film', G.FILM.halation)), bloom: () => list(lines('film', G.FILM.bloom)),
-    grain: () => list(chips('gg', 'gauge', [[0, '8 mm'], [1, '16 mm'], [2, '35 mm'], [3, '65 mm']], x.doc.film.gauge) + lines('film', G.FILM.grain)),
-    damage: () => list(lines('film', G.FILM.damage) + x.row('sh', x.btn('shuffle', '', 'Shuffle'))),
-    frame: () => list(chips('fr', 'frame', [[0, 'None'], [1, 'Film gate'], [2, '35 mm'], [3, '16 mm'], [4, 'Instant']], x.doc.film.frame) + (x.doc.film.frame ? G.defs(G.FILM.frame).map(d => line('film', d.c)).join('') : '')),
+    stock: () => list(cards('stock', G.STOCKS) + box('Exposure of the film', (x.doc.film.stock ? line('film', 'amount') : '') + line('film', 'push'))),
+    develop: () => list(boxes('film', LAYOUT.develop)),
+    print: () => list(cards('print', G.PRINTS) + boxes('film', LAYOUT.print)),
+    halation: () => single('hal', 'Glow'), bloom: () => single('bloom', 'Glow'),
+    grain: () => list(box('Film size', chips('gg', 'gauge', [[0, '8 mm'], [1, '16 mm'], [2, '35 mm'], [3, '65 mm']], x.doc.film.gauge)) + box('', line('film', 'fg', { name: 'Amount' })) + box('Look', FINER.fg.map(q => line('film', q)).join(''), x.doc.film.fg ? '' : 'idle')),
+    damage: () => { const f = x.doc.film; return list(box('Marks', line('film', 'dust') + line('film', 'hairs') + line('film', 'scratch')) + box('', line('film', 'dmgSize', { name: 'Mark size' }), f.dust || f.hairs || f.scratch ? '' : 'idle') + `<button class="wide" data-a="shuffle" data-v="">${x.ic('shuffle')}Shuffle the marks</button>`); },
+    frame: () => {
+      const f = x.doc.film, d = FRAMES[f.frame], T = tonesOf(f.frame), rough = d && ![5, 6, 7, 9].includes(d.kind) && !(d.kind === 2 && !d.r);
+      return list(x.row('frames', x.card('frame', '', 'None', !f.frame, `${bare}${x.thumb}" alt="">`, '', '') + Object.entries(FRAMES).filter(([, d]) => d.g === s.page).map(([k, d]) => x.card('frame', k, d.n, f.frame === k, pic('frame', k), '', '')).join(''))
+        + (d ? box('Picture in the frame', '<p>Drag the photo to move it. Pinch to resize it.</p>' + line('film', 'frZoom')) + box('Frame', swatches('frtone', T, d.dark && !f.frTone ? 3 : f.frTone) + (d.fit ? line('film', 'frSize') : '') + (rough ? line('film', 'frSoft') : '') + (d.fit || d.up ? '' : `<button class="wide in" data-a="frturn" data-v="">${x.ic('angle')}Turn the frame</button>`)) : ''));
+    },
   };
-  // Small pictures of the photo on each film, made one at a time while the phone is idle.
-  let made = new Map(), madeOf = null;
+  // Small pictures of the photo on each film and in each frame, made one at a time while the phone is idle.
+  let made = new Map(), madeOf = null, making = 0;
   function thumbs(kind) {
-    if (madeOf !== x.photo) { made = new Map(); madeOf = x.photo; } const todo = Object.keys(kind === 'stock' ? G.STOCKS : G.PRINTS).filter(k => !made.has(kind + k)), of = x.photo; if (!todo.length) return;
-    const c = document.createElement('canvas'), N = c.width = c.height = 96, g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(x.tiny, 0, 0, N, N); const src = g.getImageData(0, 0, N, N);
-    const next = () => { const k = todo.shift(); if (!k || x.photo !== of || x.tab !== 'film') return; const o = new ImageData(new Uint8ClampedArray(src.data), N, N), f = { ...G.FILM0, [kind]: k }; for (let i = 0; i < o.data.length; i += 4) { const q = G.develop(f, [src.data[i] / 255, src.data[i + 1] / 255, src.data[i + 2] / 255]); for (let n = 0; n < 3; n++) o.data[i + n] = q[n] * 255; } g.putImageData(o, 0, 0); const u = c.toDataURL('image/jpeg', .85); made.set(kind + k, u); const im = x.$('panel').querySelector(`[data-f="${kind}:${k}"]`); if (im) im.src = u; x.idle(next); };
+    if (madeOf !== x.photo) { made = new Map(); madeOf = x.photo; } const of = x.photo, mine = ++making, put = (k, u) => { made.set(k, u); const im = x.$('panel').querySelector(`[data-f="${k}"]`); if (im) im.src = u; };
+    const todo = (kind === 'frame' ? Object.keys(FRAMES).filter(k => FRAMES[k].g === s.page).map(k => ['frame:' + k, { ...G.FILM0, frame: k }])
+      : [...(kind === 'stock' ? x.films.map(m => ['mine:' + m.id, { ...G.FILM0, ...m.film }]) : []), ...Object.keys(kind === 'stock' ? G.STOCKS : G.PRINTS).map(k => [kind + ':' + k, { ...G.FILM0, [kind]: k }])]).filter(([k]) => !made.has(k)); if (!todo.length) return;
+    const N = 96, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(x.tiny, 0, 0, N, N); const src = g.getImageData(0, 0, N, N);
+    const next = async () => {
+      if (!todo.length || x.photo !== of || x.tab !== 'film' || mine !== making) return; if (x.busyNow()) return setTimeout(next, 200); const [k, f] = todo.shift();
+      if (kind === 'frame') { const S = mount(f, of.width, of.height).sheet, W = S[2] * of.width, H = S[3] * of.height, z = 220 / Math.max(W, H); try { const p = await x.eng.render({ adj: G.ZERO, layers: [], film: f }, Math.round(W * z), Math.round(H * z), () => {}); if (x.photo !== of) return; put(k, p.toDataURL('image/jpeg', .85)); } catch (e) { return console.warn(e); } }
+      else { const o = new ImageData(new Uint8ClampedArray(src.data), N, N); for (let i = 0; i < o.data.length; i += 4) { const q = G.develop(f, [src.data[i] / 255, src.data[i + 1] / 255, src.data[i + 2] / 255]); for (let n = 0; n < 3; n++) o.data[i + n] = q[n] * 255; } g.putImageData(o, 0, 0); put(k, c.toDataURL('image/jpeg', .85)); }
+      x.idle(next);
+    };
     setTimeout(next, 300);
   }
   const WB = { sun: [.12, .02], cloud: [.3, .06], lamp: [-.55, -.06], tube: [-.2, .32] };
@@ -83,16 +122,19 @@ export function studio(x) { // x: what the app lends this file
   return {
     s,
     html(tab, tool) {
-      if (!SECTIONS[tab].some(q => q[0] === tool)) tool = last[tab]; if (tool !== last[tab]) s.page = ''; last[tab] = tool; if (tab === 'adjust' && !PAGES[tool]?.some(p => p[0] === s.page)) s.page = '';
+      if (!SECTIONS[tab].some(q => q[0] === tool)) tool = last[tab]; if (tool !== last[tab]) { s.page = ''; s.open = ''; } last[tab] = tool;
+      if (!PAGES[tool]?.some(p => p[0] === s.page)) s.page = tool === 'frame' ? FRAMES[x.doc.film.frame]?.g || s.group : ''; if (tool === 'frame') s.group = s.page; if (s.page !== 'curve') s.pt = -1;
       const A = tab === 'adjust', o = A ? x.doc.adj : x.doc.film, zero = A ? G.ZERO : G.FILM0, parts = A ? G.PARTS : G.FPARTS, name = SECTIONS[tab].find(q => q[0] === tool)[1]; if (s.page === 'curve' && !drag) hist = x.eng.histogram({ adj: x.tone() });
-      const extra = (A && (tool === 'tone' && !s.page || tool === 'balance') ? x.btn('auto', tool, 'Auto') : '') + (A && s.page === 'mixer' ? x.ico('aim', '', 'pick', 'Pick a colour from the photo', s.pick === 'mixer') : '') + (!A && G.lutOn(o) && ['stock', 'develop', 'print'].includes(tool) ? x.ico('lut', '', 'save', 'Save these colours as a LUT file') : '') + (G.used(o, zero, parts[tool]) ? x.ico('reset', tool, 'reset', 'Reset ' + name) : '');
-      const head = x.ico('back', '', 'left', 'Back') + (PAGES[tool] && A ? `<div class="pages">${PAGES[tool].map(([v, n]) => x.btn('page', v, n, s.page === v)).join('')}</div>` : `<span>${A ? 'Adjust' : 'Film'}</span>`) + extra;
-      if (!A && (tool === 'stock' || tool === 'print')) thumbs(tool);
-      return { tool, head, h: (A ? adjust : film)[tool](), bar: x.row('tools', SECTIONS[tab].map(([k, n]) => x.btn('tool', k, n, k === tool, G.used(o, zero, parts[k]) ? 'on' : '')).join('')), order: SECTIONS[tab].findIndex(q => q[0] === tool) * 10 + (PAGES[tool]?.findIndex(p => p[0] === s.page) || 0) };
+      const extra = (A && (tool === 'tone' && !s.page || tool === 'balance') ? x.btn('auto', tool, 'Auto') : '') + (s.page === 'mixer' ? x.ico('aim', '', 'pick', 'Pick a colour from the photo', s.pick === 'mixer') : '') + (s.page === 'curve' && s.pt > 0 && s.pt < pts().length - 1 ? x.ico('unpoint', '', 'bin', 'Remove this point') : '')
+        + (G.used(o, zero, parts[tool]) ? x.ico('reset', tool, 'reset', 'Reset ' + name) : '') + (!A && G.filmOn({ ...o, frame: '' }) ? `<button class="t keepit" data-a="keepfilm" data-v="">${x.ic('mark')}Keep</button>` : '');
+      const head = x.ico('back', '', 'left', 'Back') + `<span class="ttl"><i>${A ? 'Adjust' : 'Film'}</i>${name}</span>` + extra;
+      const seg = PAGES[tool] ? `<div class="seg">${PAGES[tool].map(([v, n]) => `<button data-a="page" data-v="${v}" aria-pressed="${s.page === v}">${n}</button>`).join('')}</div>` : '';
+      if (!A && ['stock', 'print', 'frame'].includes(tool)) thumbs(tool);
+      return { tool, head, h: seg + (A ? adjust : film)[tool](), bar: x.row('tools', SECTIONS[tab].map(([k, n]) => x.btn('tool', k, n, k === tool, G.used(o, zero, parts[k]) ? 'on' : '')).join('')), order: SECTIONS[tab].findIndex(q => q[0] === tool) * 10 + Math.max(0, PAGES[tool]?.findIndex(p => p[0] === s.page) ?? 0) };
     },
-    input(a, k, v) { const c = DEF[k], near = Math.abs(v - c[4]) < (c[3] - c[2]) * .012; x.doc[a][k] = near ? c[4] : v; return G.text(c, x.doc[a][k]); },
+    input(a, k, v) { const c = DEF[k], near = Math.abs(v - c[4]) < (c[3] - c[2]) * .012; x.doc[a][k] = near ? c[4] : v; for (const n of x.$('panel').querySelectorAll(`.finer[data-of="${k}"]`)) n.classList.toggle('idle', near); return G.text(c, x.doc[a][k]); },
     down(e) { const c = e.target.closest('[data-curve]'), w = e.target.closest('[data-wheel]'); if (c) curveDown(e, c); else if (w) wheelDown(e, w); },
-    leave() { s.pick = ''; s.page = ''; x.eng.watch = 0; },
+    leave() { s.pick = ''; s.page = ''; s.open = ''; s.pt = -1; x.eng.watch = 0; },
     // A tap on the photo while picking a colour from it.
     picked(u, v) {
       const c = document.createElement('canvas'); c.width = c.height = 1; const g = c.getContext('2d', { willReadFrequently: true }), n = Math.max(3, Math.round(Math.max(x.photo.width, x.photo.height) / 220)); g.drawImage(x.photo, u * x.photo.width - n / 2, v * x.photo.height - n / 2, n, n, 0, 0, 1, 1); const p = [...g.getImageData(0, 0, 1, 1).data].slice(0, 3).map(v => v / 255), how = s.pick; s.pick = '';
@@ -100,16 +142,18 @@ export function studio(x) { // x: what the app lends this file
       else { const hi = Math.max(...p), d = hi - Math.min(...p); if (d < .04) return x.note('That part has no clear colour'); const h = ((hi === p[0] ? (p[1] - p[2]) / d : hi === p[1] ? 2 + (p[2] - p[0]) / d : 4 + (p[0] - p[1]) / d) * 60 + 360) % 360; let b = 0, m = 999; G.BANDS.forEach(([, at], i) => { const q = Math.min(Math.abs(h - at), 360 - Math.abs(h - at)); if (q < m) { m = q; b = i; } }); s.band = b; x.note(G.BANDS[b][0], 1400); }
     },
     act: {
-      page: v => { s.page = v; s.pick = ''; }, chan: v => { s.chan = v; }, band: v => { s.band = +v; }, zone: v => { s.zone = v; }, watch: v => { x.eng.watch = +v; },
+      page: v => { s.page = v; s.pick = ''; }, chan: v => { s.chan = v; s.pt = -1; }, band: v => { s.band = +v; }, zone: v => { s.zone = v; }, watch: v => { x.eng.watch = +v; },
       aim: () => { s.pick = s.pick ? '' : 'mixer'; if (s.pick) x.note('Tap a colour in the photo'); },
-      zero: v => { const now = performance.now(); if (tap[0] === v && now - tap[1] < 380) { const [a, k] = v.split(':'); if (x.doc[a][k] !== DEF[k][4]) { x.push(); x.doc[a][k] = DEF[k][4]; } tap = ['', 0]; } else { tap = [v, now]; x.hint('zero', 'Tap a name twice to reset it'); } },
+      more: v => { s.open = s.open === v ? '' : v; if (s.open) requestAnimationFrame(() => { const n = x.$('panel').querySelector('.finer'), l = n?.closest('.list'); if (!l) return; const a = n.getBoundingClientRect(), b = l.getBoundingClientRect(), by = Math.min(a.bottom + 22 - b.bottom, a.top - 40 - b.top); if (by > 0) l.scrollBy({ top: by, behavior: 'smooth' }); }); }, unpoint: () => { x.push(); const p = pts().map(q => [...q]); p.splice(s.pt, 1); s.pt = -1; keep(p); },
       auto: v => { const c = document.createElement('canvas'); c.width = c.height = 96; const g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(x.photo, 0, 0, 96, 96); const d = g.getImageData(0, 0, 96, 96).data; x.push();
         if (v === 'tone') Object.assign(x.doc.adj, G.auto(d)); else { let s = [0, 0, 0], n = 0; for (let i = 0; i < d.length; i += 4) { const hi = Math.max(d[i], d[i + 1], d[i + 2]), lo = Math.min(d[i], d[i + 1], d[i + 2]), w = hi > 245 || hi < 20 ? 0 : 1 - (hi - lo) / hi; const k = w * w; n += k; for (let j = 0; j < 3; j++) s[j] += d[i + j] * k; } const q = G.neutral(s.map(v => v / Math.max(n, 1) / 255)); x.doc.adj.warmth = Math.round(q.warmth * 60) / 100; x.doc.adj.tint = Math.round(q.tint * 60) / 100; } },
       white: v => { if (v === 'pick') { s.pick = s.pick ? '' : 'white'; if (s.pick) x.note('Tap something in the photo that should be grey or white', 4000); return; } x.push(); [x.doc.adj.warmth, x.doc.adj.tint] = WB[v] || [0, 0]; },
       reset: v => { x.push(); const A = x.tab === 'adjust'; sub(A ? x.doc.adj : x.doc.film, A ? G.ZERO : G.FILM0, (A ? G.PARTS : G.FPARTS)[v]); x.note(SECTIONS[x.tab].find(q => q[0] === v)[1] + ' reset', 1400); },
-      stock: v => { x.push(); x.doc.film.stock = v; }, print: v => { x.push(); x.doc.film.print = v; }, gauge: v => { x.push(); x.doc.film.gauge = +v; if (!x.doc.film.fg) x.doc.film.fg = .4; }, frame: v => { x.push(); x.doc.film.frame = +v; },
-      shuffle: () => { x.push(); const f = x.doc.film; f.seed = 1 + Math.floor(Math.random() * 900); if (!f.dust && !f.hairs && !f.scratch) f.dust = .4; },
-      lut: () => x.saveLut(G.cubeFile(x.doc.film, 'Beamly ' + (G.STOCKS[x.doc.film.stock]?.n || G.PRINTS[x.doc.film.print]?.n || 'film'))),
+      stock: v => { x.push(); x.doc.film.stock = v; }, print: v => { x.push(); x.doc.film.print = v; }, gauge: v => { x.push(); x.doc.film.gauge = +v; if (!x.doc.film.fg) x.doc.film.fg = .4; }, frame: v => { x.push(); const f = x.doc.film, was = FRAMES[f.frame]?.g; f.frame = v; f.frTurn = 0; if (was !== FRAMES[v]?.g) f.frTone = 0; },
+      frtone: v => { x.push(); x.doc.film.frTone = +v; }, frturn: () => { x.push(); x.doc.film.frTurn = x.doc.film.frTurn ? 0 : 1; },
+      shuffle: () => { x.push(); const f = x.doc.film; const was = f.seed; do f.seed = 1 + Math.floor(Math.random() * 900); while (f.seed === was); if (!f.dust && !f.hairs && !f.scratch) f.dust = .4; },
+      keepfilm: () => x.keepFilm(Object.fromEntries(Object.entries(x.doc.film).filter(([k]) => !own(k))), G.lutOn(x.doc.film) && (name => G.cubeFile(x.doc.film, name))),
+      myfilm: v => { const m = x.films.find(m => m.id === v); if (like(m)) return x.dropFilm(m); x.push(); x.doc.film = { ...G.FILM0, ...m.film, ...Object.fromEntries(Object.entries(x.doc.film).filter(([k]) => own(k))) }; },
     },
   };
 }

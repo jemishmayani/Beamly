@@ -10,6 +10,7 @@ void main(){ uv = region.xy + a * region.zw; gl_Position = vec4(a.x * 2. - 1., (
 
 const HEAD = `#version 300 es
 precision highp float;
+precision highp int;     // phones may use 16 bits otherwise, and every random pattern falls apart
 precision highp sampler2D;
 in vec2 uv; out vec4 o;
 uniform vec2 size;        // photo size in pixels
@@ -139,7 +140,8 @@ void main(){ vec4 s = texture(under, uv) * .2042; s += (texture(under, uv + dir 
 export const FILM = HEAD + `
 precision highp sampler3D;
 uniform sampler2D under, g0, g1, g2, g3; uniform sampler3D lut;
-uniform float hasLut, lutN, hal, halSize, halHue, halWide, bloom, bloomSize, bloomWarm, bloomKeep, fg, fgSize, fgSoft, fgShadow, fgMid, fgHigh, fgCol, gauge, dust, hairs, scratch, dmgSize, seed, frame, frSize, frSoft;
+uniform float hasLut, lutN, hal, halSize, halHue, halWide, bloom, bloomSize, bloomWarm, bloomKeep, fg, fgSize, fgSoft, fgShadow, fgMid, fgHigh, fgCol, gauge, dust, hairs, scratch, dmgSize, seed, frame, frSoft, turned, radius, sides, shift, gap, marks;
+uniform vec4 sheet, opening, holes; uniform vec2 outer; uniform vec3 base, back;
 float cell(ivec2 i){ uvec2 q = uvec2(i + 32768) * uvec2(1597334677u, 3812015801u); uint n = (q.x ^ q.y) * 1597334677u; n ^= n >> 15; n *= 2246822519u; n ^= n >> 13; return float(n >> 8) / 16777215.; }
 float grid(vec2 p){ ivec2 i = ivec2(floor(p)); vec2 f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(cell(i), cell(i + ivec2(1, 0)), f.x), mix(cell(i + ivec2(0, 1)), cell(i + ivec2(1, 1)), f.x), f.y); }
 vec4 big(sampler2D t, vec2 p){ // smooth enlarging, so a small glow never shows its squares
@@ -150,9 +152,48 @@ vec4 big(sampler2D t, vec2 p){ // smooth enlarging, so a small glow never shows 
 vec3 hue(float h){ return clamp(abs(mod(h * 6. + vec3(0., 4., 2.), 6.) - 3.) - 1., 0., 1.); }
 float grainy(vec2 p, float s){ return (grid(p) * .5 + grid(p * 1.93 + 17.) * mix(.5, .2, s) + grid(p * .51 + 71.) * mix(.15, .4, s)) / (.5 + mix(.5, .2, s) + mix(.15, .4, s)) - .5; }
 float box(vec2 p, vec2 b, float r){ vec2 q = abs(p) - b + r; return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r; }
+// q is a place on the frame, in its own units. e is the size of one screen pixel there.
+vec3 framed(vec3 c, vec2 q, float e){
+  float U = min(opening.z, opening.w), kind = frame, fuzz = (grid(q / U * 34.) - .5) * .022 + (grid(q / U * 130. + 9.) - .5) * .008; vec2 m = q - opening.xy - opening.zw * .5, b = opening.zw * .5; float d = box(m, b, radius * U);
+  if (kind < 1.5) { // film: its base, the pictures next to it, writing along the edge, holes
+    d += fuzz * U * frSoft * (gap > 0. ? .5 : 1.); vec3 t = base * (.96 + .08 * grid(q / U * 90.)); float f = e + .035 * U * frSoft * frSoft;
+    if (gap > 0.) { float n = min(box(m - vec2(opening.z + gap, 0.), b, radius * U), box(m + vec2(opening.z + gap, 0.), b, radius * U)); t = mix(mix(vec3(.13, .12, .115), base * .8, .35) * (.7 + .6 * grid(q / U * 5. + 40.)), t, smoothstep(-e, e, n)); }
+    if (marks > .5) {
+      vec3 ink = luma(base) > .3 ? base * .35 : vec3(.86, .53, .2); float unit = marks < 1.5 ? .5 : marks < 2.5 ? .8 : 1.3, y = min(q.y, outer.y - q.y), lane = marks < 1.5 ? .95 : marks < 2.5 ? 1.35 : 1.7, x = q.x / unit; bool low = q.y > outer.y * .5; float seg = floor(x / 14.), k = cell(ivec2(int(seg), low ? 7 : 3)), i = floor(x), g = fract(x);
+      float bar = marks > 2.5 ? 0. : k > .45 ? step(.45, cell(ivec2(int(i), low ? 21 : 11))) * step(1., mod(x, 14.)) * step(mod(x, 14.), 11.) : 0.; float tri = marks < 2.5 && k <= .45 && k > .12 ? 1. - smoothstep(-e, e, max(abs(y - lane) - .62 * unit * (1. - (mod(x, 14.) - 6.) / 1.6), 6. * unit - mod(q.x, 14. * unit))) : 0.;
+      float ln = 1. - smoothstep(unit * .62 - e, unit * .62 + e, abs(y - lane)); t = mix(t, ink, clamp(max(bar * ln, tri), 0., 1.) * .85);
+      if (marks > 2.5) for (int n = 0; n < 3; n++) { vec2 h = vec2(q.x - outer.x + 9. + float(n) * 5.2, q.y); t = mix(back, t, smoothstep(-e, e, n == 1 ? box(h, vec2(1.6, 1.7), .2) : length(h) - 1.9)); }
+    }
+    c = mix(c, t, smoothstep(-f, f * .4, d));
+    if (sides > .5) { float y = sides > 1.5 ? min(q.y, outer.y - q.y) : q.y, x = q.x - outer.x * .5 + shift; vec2 h = vec2(mod(x + holes.x * .5, holes.x) - holes.x * .5, y - holes.w); float o = box(h, vec2(holes.y, holes.z) * .5, min(holes.y, holes.z) * .22); c = mix(mix(c, base * .5, .5 * (1. - smoothstep(0., holes.y * .12 + e, abs(o)))), back, 1. - smoothstep(-e, e, o)); }
+    return c;
+  }
+  float tooth = grid(q / U * 240.) * .6 + grid(q / U * 90.) * .4; vec3 t = base * (.975 + .05 * tooth);
+  if (kind > 8.5 && kind < 9.5) return mix(c, base, smoothstep(-e, e, d));
+  if (kind < 2.5) { t *= 1. - .1 * exp(-max(d, 0.) / (.008 * U)); return mix(c, t, smoothstep(-e, e, d + fuzz * U * frSoft * .25)); }
+  if (kind < 3.5 || kind > 9.5) { // the black edge of a negative carrier, printed with the picture
+    bool peel = kind > 9.5; float w = (peel ? .02 + .05 * grid(q / U * 7. + 3.) : .012) * U * (.7 + frSoft * 1.6), r = fuzz * U * (peel ? 1.4 : .9) * (.3 + frSoft * 2.); vec3 ink = peel ? mix(vec3(.05, .035, .03), vec3(.3, .2, .13), smoothstep(.3, .8, grid(q / U * 16.)) * .6) : vec3(.035);
+    float f = e + .004 * U; t = mix(ink, t, smoothstep(w - f, w + f, d + r)); return mix(c, t, smoothstep(-e, e, d + r * .25));
+  }
+  if (kind < 4.5) { // liquid emulsion, brushed on by hand
+    vec2 a = abs(m) - b; bool side = a.x > a.y; float w = .03 + .24 * frSoft, wide = grid(vec2(q.y / U * 9., m.x > 0. ? 4. : 14.)), hair = grid(vec2(q.x / U * 2.5, q.y / U * 88.)); // strokes run from side to side
+    d = side ? a.x + (wide * .75 + hair * .4 * (.4 + wide)) * w * U : a.y + ((grid(vec2(q.x / U * 2.2, m.y > 0. ? 3. : 8.)) - .3) * .4 + (grid(vec2(q.x / U * 14., q.y / U * 60.)) - .5) * .12) * w * U; if (!side) d = max(d, a.x + wide * .75 * w * U); float k = smoothstep(-.012 * U - e, .004 * U + e, d);
+    c = mix(c, c * .72, smoothstep(-.05 * U, 0., d) * .55); return mix(c, t, k);
+  }
+  if (kind < 5.5) { // an old print with a cut, wavy edge
+    vec2 a = abs(q - outer * .5) - outer * .5 + .022 * U; float along = a.x > a.y ? q.y : q.x, o = max(a.x, a.y) + (abs(fract(along / U * 13. + grid(vec2(along / U * 4., 2.))) - .5) * 2. * .026 + (grid(vec2(along / U * 60., 8.)) - .5) * .008) * U; t *= mix(vec3(1.), vec3(.9, .85, .74), .35 + .4 * smoothstep(-.09 * U, 0., o));
+    c = mix(c, t * (1. - .16 * exp(-max(d, 0.) / (.005 * U))), smoothstep(-e, e, d)); return mix(c, back * (1. - .45 * exp(-max(o, 0.) / (.012 * U))), smoothstep(-e, e, o));
+  }
+  float bevel = (kind < 6.5 ? .014 : .02) * U, shade = 1. - .5 * (1. - smoothstep(0., .045 * U, -box(m - vec2(.012, .016) * U, b, radius * U))) * smoothstep(-e, -e - .001 * U, d); c *= mix(1., shade, .8); vec2 a = abs(m) - b; bool dark = a.x > a.y ? m.x < 0. : m.y < 0.; // the opening is cut at an angle, so it catches light
+  vec3 cut = (kind < 6.5 ? vec3(.97) : base) * (dark ? .78 : 1.02); vec3 r = mix(cut, t, smoothstep(bevel - e, bevel + e, d));
+  if (kind > 6.5) { float g = abs(box(m, b + .09 * U, radius * U * 1.6)); r *= 1. - .1 * (1. - smoothstep(.004 * U, .012 * U, g)); float o = box(q - outer * .5, outer * .5 - .02 * U, .1 * U); r = mix(r, back, smoothstep(-e, e, o)); }
+  return mix(c, r, smoothstep(-e, e, d));
+}
 void main(){
   float L = max(size.x, size.y); vec2 p = uv * size / L; float px = max(length(dFdx(p)), length(dFdy(p))); // the long side is 1
-  vec3 c = texelFetch(under, ivec2(gl_FragCoord.xy), 0).rgb; o = vec4(c, 1.); if (uv.x < 0. || uv.y < 0. || uv.x > 1. || uv.y > 1.) return;
+  vec2 q = (uv - sheet.xy) / sheet.zw; if (turned > .5) q = q.yx; q *= outer; float fq = max(length(dFdx(q)), length(dFdy(q)));
+  vec3 c = texelFetch(under, ivec2(gl_FragCoord.xy), 0).rgb; o = vec4(c, 1.); bool in_ = uv.x >= 0. && uv.y >= 0. && uv.x <= 1. && uv.y <= 1.; if (!in_ && frame < .5) return;
+  if (in_) {
   if (hal > 0. || bloom > 0.) {
     vec4 a = big(g0, uv), b = big(g1, uv), d = big(g2, uv), e = big(g3, uv);
     if (hal > 0.) { // light bounces off the back of the film and comes back red around bright edges, not on them
@@ -183,16 +224,8 @@ void main(){
     ivec2 z = ivec2(k * 29 + int(seed) * 37, 77 + k); float x = cell(z) * size.x / L, y0 = cell(z + 5), len = mix(.12, 1.1, cell(z + 8)), w = mix(.0004, .0011, cell(z + 11)) * mix(.7, 1.8, dmgSize); float dx = abs(p.x - x - (grid(vec2(p.y * 5., float(k) * 7.)) - .5) * .004);
     float v = (1. - smoothstep(w, w + px * 1.2 + .0002, dx)) * smoothstep(.0, .05, uv.y - y0 + len * .5) * smoothstep(.0, .05, y0 + len * .5 - uv.y) * smoothstep(.25, .5, grid(vec2(p.y * 38., float(k) * 3.))); c = mix(c, cell(z + 19) > .4 ? vec3(.95, .97, .9) : vec3(.5, .85, .55), v * .75);
   }
-  if (frame > .5) {
-    vec2 s = size / L, m = p - s * .5; float w = mix(.012, .085, frSize), r = .006 + .012 * frSoft, rough = (grid(p * 60. + 5.) - .5) * .0022 + (grid(p * 260.) - .5) * .0009; bool land = size.x >= size.y; vec2 a = land ? vec2(p.x, m.y) : vec2(p.y, m.x); float half_ = land ? s.y * .5 : s.x * .5;
-    vec2 b = s * .5 - w; vec3 paint = vec3(.018, .016, .015); float hole = 1e3;
-    if (frame > 1.5 && frame < 3.5) { // room for the holes along the film's edges
-      float band = w * 2.1; b = land ? vec2(s.x * .5 - w * .55, s.y * .5 - band) : vec2(s.x * .5 - band, s.y * .5 - w * .55); float step_ = w * (frame < 2.5 ? 1.55 : 3.4), n = max(1., floor(1. / step_ + .5)); step_ = 1. / n;
-      vec2 h = vec2(mod(a.x, step_) - step_ * .5, (frame < 2.5 ? abs(a.y) : -a.y) - half_ + band * .5); hole = box(h, frame < 2.5 ? vec2(w * .36, w * .5) : vec2(w * .5, w * .62), w * .14);
-    } else if (frame > 3.5) { b = s * .5 - vec2(w, w); b.y -= w * 1.1; m.y += w * 1.1; paint = vec3(.955, .95, .935); rough *= .3; r = .003; }
-    float d = box(m, b, r) + rough, f = .0006 + .012 * frSoft * (frame > 3.5 ? .12 : 1.) + px; float out_ = smoothstep(-f, f * .4, d);
-    c = mix(c, paint * (frame > 3.5 ? .985 + .03 * grid(p * 420.) : 1.), out_); if (frame > 1.5 && frame < 3.5) c = mix(c, vec3(.93, .92, .89), 1. - smoothstep(-px, px, hole));
   }
+  if (frame > .5) c = framed(c, q, fq);
   o = vec4(clamp(c + (hash(uv * 733. + .11) - .5) / 255., 0., 1.), 1.);
 }`;
 
@@ -349,9 +382,9 @@ void main(){
 // Liquid glass. Each panel bends, blurs and tints what is behind it, with a lit rim.
 // The photo on a plain surround (#191b1d, the same as the page), so nothing tints the colours being edited.
 export const SHOW = HEAD + `
-uniform sampler2D under, was; uniform float mixed, monitor;
+uniform sampler2D under, was; uniform float mixed, monitor; uniform vec4 sheet; // the photo, or the frame it sits in
 void main(){
-  if (uv.x < 0. || uv.y < 0. || uv.x > 1. || uv.y > 1.) { o = vec4(25., 27., 29., 255.) / 255.; return; }
+  vec2 s = (uv - sheet.xy) / sheet.zw; if (s.x < 0. || s.y < 0. || s.x > 1. || s.y > 1.) { o = vec4(25., 27., 29., 255.) / 255.; return; }
   ivec2 p = ivec2(gl_FragCoord.xy); vec3 c = mix(texelFetch(was, p, 0).rgb, texelFetch(under, p, 0).rgb, mixed);
   if (monitor > 1.5) { // false colours: one for each step of brightness
     float l = luma(c); vec3 g = vec3(l * .8 + .06);

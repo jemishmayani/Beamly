@@ -16,7 +16,6 @@ export const FINISH = [
 export const BANDS = [['Reds', 0], ['Oranges', 30], ['Yellows', 60], ['Greens', 120], ['Aquas', 180], ['Blues', 230], ['Purples', 272], ['Pinks', 320]];
 export const ZONES = [['s', 'Shadows'], ['m', 'Midtones'], ['h', 'Highlights'], ['a', 'Everything']];
 const key = c => c[0].replace('>', '');
-export const defs = l => l.map(c => ({ c: [key(c), ...c.slice(1)], sub: c[0][0] === '>' }));
 export const MIX = BANDS.flatMap((b, i) => [[`x${i}h`, 'Hue', -1, 1, 0], [`x${i}s`, 'Saturation', -1, 1, 0], [`x${i}l`, 'Luminance', -1, 1, 0]]);
 export const GRADE = [...ZONES.flatMap(([z]) => [[`w${z}h`, 'Hue', 0, 1, 0], [`w${z}s`, 'Amount', 0, 1, 0], [`w${z}l`, 'Luminance', -1, 1, 0]]), ['wBlend', 'Blending', 0, 1, .5], ['wBal', 'Balance', -1, 1, 0]];
 export const CURVES = [['cA', 'All', '#fff'], ['cR', 'Red', '#ff6b61'], ['cG', 'Green', '#59d98c'], ['cB', 'Blue', '#6aa5ff']];
@@ -29,17 +28,17 @@ export const used = (o, zero, keys = Object.keys(zero)) => !!o && keys.some(k =>
 export const FILM = {
   stock: [['>amount', 'Strength', 0, 1, 1], ['push', 'Push or pull', -1, 1, 0]],
   develop: [['devContrast', 'Contrast', -1, 1, 0], ['separation', 'Separation', -1, 1, 0], ['boost', 'Colour boost', -1, 1, 0], ['black', 'Black point', -1, 1, 0], ['white', 'White point', -1, 1, 0],
-    ['comp', 'Compression', 0, 1, 0], ['>compRange', 'Range', 0, 1, .5], ['>compWhite', 'White level', 0, 1, 1], ['>compCol', 'Keep colour', 0, 1, .4]],
+    ['comp', 'Compression', 0, 1, 0], ['>compRange', 'Starts at', 0, 1, .5], ['>compWhite', 'White level', 0, 1, 1], ['>compCol', 'Keep colour', 0, 1, .4]],
   print: [['pExp', 'Exposure', -1, 1, 0], ['pContrast', 'Contrast', -1, 1, 0], ['pDense', 'Colour density', -1, 1, 0], ['cyan', 'Cyan / red', -1, 1, 0], ['magenta', 'Pink / green', -1, 1, 0], ['yellow', 'Yellow / blue', -1, 1, 0], ['toning', 'Toning', 0, 1, 0], ['>toneHue', 'Toning colour', 0, 1, .09]],
-  halation: [['hal', 'Halation', 0, 1, 0], ['>halSize', 'Size', 0, 1, .35], ['>halFrom', 'Only bright parts', 0, 1, .5], ['>halHue', 'Colour', 0, .17, .035], ['>halWide', 'Wide glow', 0, 1, .3]],
-  bloom: [['bloom', 'Bloom', 0, 1, 0], ['>bloomSize', 'Size', 0, 1, .5], ['>bloomFrom', 'Only bright parts', 0, 1, .4], ['>bloomWarm', 'Warmth', -1, 1, 0], ['>bloomKeep', 'Keep contrast', 0, 1, .5]],
+  halation: [['hal', 'Halation', 0, 1, 0], ['>halSize', 'Size', 0, 1, .35], ['>halFrom', 'Bright parts', 0, 1, .5], ['>halHue', 'Colour', 0, .17, .035], ['>halWide', 'Wide glow', 0, 1, .3]],
+  bloom: [['bloom', 'Bloom', 0, 1, 0], ['>bloomSize', 'Size', 0, 1, .5], ['>bloomFrom', 'Bright parts', 0, 1, .4], ['>bloomWarm', 'Warmth', -1, 1, 0], ['>bloomKeep', 'Keep contrast', 0, 1, .5]],
   grain: [['fg', 'Film grain', 0, 1, 0], ['>fgSize', 'Size', 0, 1, .5], ['>fgSoft', 'Softness', 0, 1, .4], ['>fgShadow', 'In shadows', 0, 1, .7], ['>fgMid', 'In midtones', 0, 1, 1], ['>fgHigh', 'In highlights', 0, 1, .4], ['>fgCol', 'Colour', 0, 1, .35]],
   damage: [['dust', 'Dust', 0, 1, 0], ['hairs', 'Hairs', 0, 1, 0], ['scratch', 'Scratches', 0, 1, 0], ['dmgSize', 'Size', 0, 1, .4]],
-  frame: [['>frSize', 'Width', 0, 1, .4], ['>frSoft', 'Soft edge', 0, 1, .25]],
+  frame: [['frZoom', 'Picture size', 1, 4, 1], ['frSize', 'Border', 0, 1, .4], ['frSoft', 'Rough edge', 0, 1, .25]],
 };
 export const FILMS = Object.values(FILM).flat().map(c => [key(c), ...c.slice(1)]);
-export const FILM0 = { ...Object.fromEntries(FILMS.map(c => [c[0], c[4]])), stock: '', print: '', gauge: 2, frame: 0, seed: 1 };
-export const FPARTS = { stock: ['stock', 'amount', 'push'], print: ['print', ...FILM.print.map(key)], grain: [...FILM.grain.map(key), 'gauge'], damage: [...FILM.damage.map(key), 'seed'], frame: ['frame', ...FILM.frame.map(key)], develop: FILM.develop.map(key), halation: FILM.halation.map(key), bloom: FILM.bloom.map(key) };
+export const FILM0 = { ...Object.fromEntries(FILMS.map(c => [c[0], c[4]])), stock: '', print: '', gauge: 2, frame: '', frTone: 0, frTurn: 0, frX: 0, frY: 0, seed: 1 };
+export const FPARTS = { stock: ['stock', 'amount', 'push'], print: ['print', ...FILM.print.map(key)], grain: [...FILM.grain.map(key), 'gauge'], damage: [...FILM.damage.map(key), 'seed'], frame: ['frame', 'frTone', 'frTurn', 'frX', 'frY', ...FILM.frame.map(key)], develop: FILM.develop.map(key), halation: FILM.halation.map(key), bloom: FILM.bloom.map(key) };
 const LUTKEYS = ['stock', 'amount', 'push', ...FILM.develop.map(key), 'print', ...FILM.print.map(key)];
 export const lutOn = f => !!f && (!!f.stock || !!f.print || used(f, FILM0, LUTKEYS.filter(k => !['stock', 'print', 'amount', 'toneHue', 'compRange', 'compWhite', 'compCol'].includes(k))));
 export const lutKey = f => LUTKEYS.map(k => f[k]).join();
