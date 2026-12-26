@@ -16,6 +16,7 @@ import android.os.Environment;
 import android.provider.MediaStore;
 import android.util.Base64;
 import android.view.Display;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowManager;
@@ -280,6 +281,16 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String insets() {
             return bars;
+        }
+
+        /** Android's own touch feedback, which follows the phone's settings and needs no permission. */
+        @JavascriptInterface
+        public void touch(int kind) {
+            int c = kind == 1 ? HapticFeedbackConstants.LONG_PRESS
+                    : kind == 2 && Build.VERSION.SDK_INT >= 30 ? HapticFeedbackConstants.CONFIRM : HapticFeedbackConstants.CLOCK_TICK;
+            runOnUiThread(() -> {
+                if (web != null) web.performHapticFeedback(c);
+            });
         }
 
         @JavascriptInterface

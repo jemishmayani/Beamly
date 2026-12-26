@@ -47,4 +47,4 @@ To try the editor in a desktop browser, run `python3 -m http.server` inside `app
 
 ## Rights
 
-The Beamly code, effects and logo belong to the owner of this repository. No open-source licence is granted. The Unbounded and Figtree fonts use the SIL Open Font License; the licence texts are in `app/src/main/assets/www/fonts`.
+The Beamly code, effects and logo belong to the owner of this repository. No open-source licence is granted. The Unbounded font uses the SIL Open Font License; the licence texts are in `app/src/main/assets/www/fonts`.

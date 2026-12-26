@@ -1,4 +1,6 @@
-- Smoother dragging, most of all with several lights or effects: Beamly now redraws only what changed
-- Noise, the colour mixer and lights use a lighter version while a slower phone is dragging, then sharpen when you stop
-- One slow moment no longer leaves later drags coarse
-- New: Speed test, under the i on the home screen. It shows what is slow on your phone, and you can copy the results
+- Looks and feels more like an Android app, with your phone's own typeface
+- Touches spread from your finger, and your phone gives light touch feedback
+- Your edits fill the home screen as a gallery. Hold one to remove it
+- Pull the save sheet down to close it
+- Slimmer sliders, and flat lists instead of boxes
+- About is now a simple screen with rows
