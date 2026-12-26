@@ -1,6 +1,6 @@
-- Looks and feels more like an Android app, with your phone's own typeface
-- Touches spread from your finger, and your phone gives light touch feedback
-- Your edits fill the home screen as a gallery. Hold one to remove it
-- Pull the save sheet down to close it
-- Slimmer sliders, and flat lists instead of boxes
-- About is now a simple screen with rows
+- One shape for every button, and one soft corner for every picture
+- The highlight now slides from your old choice to the new one, everywhere
+- Changing a tool or a page no longer makes the panel blink or jump
+- Frames fade in around your photo instead of popping in
+- Finer settings open and close smoothly
+- Back from Frame now goes straight out

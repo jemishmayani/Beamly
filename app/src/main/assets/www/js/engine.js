@@ -312,15 +312,15 @@ export class Engine {
     this.fast = this.hurry; const l = this.steps(doc, region, 1, get, steps, false, steps < 72 ? 1 : 0), view = region.join(), keys = l.map(s => view + s.key), was = this.shot.keys;
     const still = this.at >= 0 && !this.plain && was?.length === keys.length && keys.every((k, i) => k === was[i]) && !this.late, fading = this.fading;
     if (!(still && fading)) this.shows++;
-    const n = this.shows, same = soft && !still && this.at >= 0 && this.seen?.every((v, i) => Math.abs(v - region[i]) < 1e-6);
+    const n = this.shows, same = !!(soft && !still && this.at >= 0 && this.seen), old = this.seen, oldSheet = this.framed || WHOLE;
     if (!still) {
       if (same) { this.past ||= this.target(w, h); [this.past, this.buf[this.at]] = [this.buf[this.at], this.past]; }
-      this.at = this.rerun(this.shot, l, keys); this.seen = region;
+      this.at = this.rerun(this.shot, l, keys); this.seen = region; this.framed = this.sheet(doc);
     } else this.ran = 0;
     this.fast = false; if (still && fading) return; this.fading = same;
     const t0 = performance.now(), step = () => {
-      if (n !== this.shows || this.lost || this.at < 0) return; const t = same ? Math.min(1, (performance.now() - t0) / 240) : 1;
-      this.pass('SHOW', null, region, 1, { mixed: t * (2 - t), monitor: this.watch, sheet: this.sheet(doc) }, { under: this.buf[this.at].t, was: (same ? this.past : this.buf[this.at]).t }); if (t < 1) requestAnimationFrame(step); else this.fading = false;
+      if (n !== this.shows || this.lost || this.at < 0) return; const t = same ? Math.min(1, (performance.now() - t0) / 260) : 1;
+      this.pass('SHOW', null, region, 1, { mixed: t * (2 - t), monitor: this.watch, sheet: this.sheet(doc), old: same ? old : region, oldSheet: same ? oldSheet : this.sheet(doc) }, { under: this.buf[this.at].t, was: (same ? this.past : this.buf[this.at]).t }); if (t < 1) requestAnimationFrame(step); else this.fading = false;
     }; step();
     if (!sharp) for (const k of [...this.tex.keys()]) if (k.endsWith('@full') && this.tex.get(k).t && this.tex.get(k.slice(0, -5))?.t) this.drop(k);
     this.trim(ids);

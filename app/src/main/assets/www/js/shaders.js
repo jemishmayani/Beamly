@@ -391,10 +391,13 @@ void main(){
 // Liquid glass. Each panel bends, blurs and tints what is behind it, with a lit rim.
 // The photo on a plain surround (#191b1d, the same as the page), so nothing tints the colours being edited.
 export const SHOW = HEAD + `
-uniform sampler2D under, was; uniform float mixed, monitor; uniform vec4 sheet; // the photo, or the frame it sits in
+uniform sampler2D under, was; uniform float mixed, monitor; uniform vec4 sheet, old, oldSheet; // the photo, or the frame it sits in; and where the picture before this one was
+const vec3 GROUND = vec3(25., 27., 29.) / 255.;
+bool within(vec4 r){ vec2 s = (uv - r.xy) / r.zw; return s.x >= 0. && s.y >= 0. && s.x <= 1. && s.y <= 1.; }
 void main(){
-  vec2 s = (uv - sheet.xy) / sheet.zw; if (s.x < 0. || s.y < 0. || s.x > 1. || s.y > 1.) { o = vec4(25., 27., 29., 255.) / 255.; return; }
-  ivec2 p = ivec2(gl_FragCoord.xy); vec3 c = mix(texelFetch(was, p, 0).rgb, texelFetch(under, p, 0).rgb, mixed);
+  bool in_ = within(sheet); if (!in_ && (mixed >= 1. || !within(oldSheet))) { o = vec4(GROUND, 1.); return; }
+  vec3 c = in_ ? texelFetch(under, ivec2(gl_FragCoord.xy), 0).rgb : GROUND;
+  if (mixed < 1.) { vec2 q = (uv - old.xy) / old.zw; q.y = 1. - q.y; vec3 w = within(oldSheet) && q.x >= 0. && q.y >= 0. && q.x <= 1. && q.y <= 1. ? textureLod(was, q, 0.).rgb : GROUND; c = mix(w, c, mixed); }
   if (monitor > 1.5) { // false colours: one for each step of brightness
     float l = luma(c); vec3 g = vec3(l * .8 + .06);
     c = l < .015 ? vec3(.42, .1, .6) : l < .07 ? vec3(.1, .25, .85) : l < .16 ? vec3(.1, .6, .75) : l > .38 && l < .46 ? vec3(.2, .7, .3) : l > .54 && l < .64 ? vec3(.95, .6, .66) : l > .985 ? vec3(.9, .08, .1) : l > .93 ? vec3(.98, .5, .1) : l > .82 ? vec3(.97, .87, .2) : g;

@@ -9,7 +9,7 @@ import { ADJ, ZERO, FILM0, used, filmOn } from './grade.js';
 import { speed } from './speed.js';
 import { studio } from './studio.js';
 import { mount, WHOLE, OLD } from './frames.js';
-import { play, morph, glide, spin, resheet } from './motion.js';
+import { chosen, away, rows, play, morph, glide, spin, resheet } from './motion.js';
 
 const $ = i => document.getElementById(i), el = $('stage');
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -193,28 +193,33 @@ function panel() {
     return `<div class="lay ${l.on ? '' : 'off'}" data-id="${l.id}" aria-current="${l.id === sel}"><button class="grip" data-grip="${l.id}" aria-label="Drag to move ${n}">${ic('grip')}</button><button class="pic" data-a="eye" data-v="${l.id}" aria-label="${l.on ? 'Hide' : 'Show'} ${n}" style="background-image:url(${thumbDim})">${pic}<b>${ic(l.on ? 'eye' : 'hid')}</b></button><div class="mid"><button data-a="choose" data-v="${l.id}">${n}</button><output>${pct(l.opacity)}</output>${range('lop', l.id, 'Opacity of ' + n, 0, 1, l.opacity, 0, l.type === 'light' ? 1 : .85)}</div>${ico('open', l.id, 'edit', 'Edit ' + n)}${ico('delete', l.id, 'bin', 'Delete ' + n)}</div>`; }).reverse().join('')}</div>`
     : '<p class="empty">Nothing added yet. Effects and lights you add will be listed here.</p>';
   if (tab === 'light' || tab === 'layers') { clearTimeout(lights.t); lights.t = setTimeout(() => { if (photo) lights(); }, 320); } // once the panel has settled
-  document.body.dataset.tab = tab;
   const p = $('bar'), T = $('tabs'); if (document.activeElement?.type === 'range') document.activeElement.blur();
   const dock = !head || both, place = [tab, cat, !!tool, sect].join(), bars = bar ? 'tools ' + tab : dock ? 'dock' : '', deep = tool || tab === 'crop' ? 2 : cat ? 1 : 0, was = panel.was || {}, same = was.place === place, order = TABS.findIndex(t => t[0] === tab) * 100 + sect;
   const mark = () => { const b = T.querySelector('[aria-selected=true],[aria-pressed=true]'); return b && [b, b.offsetLeft + b.offsetWidth / 2]; }, m0 = mark(), at = new Map([...p.querySelectorAll('.lay')].map(r => [r.dataset.id, r.getBoundingClientRect().top]));
   const cats = p.querySelector('[data-k=cats]'); if (cats) panel.cats = cats.scrollLeft;
-  const tabs = bar || (dock ? TABS.map(t => `<button class="t" data-tab="${t[0]}" aria-selected="${tab === t[0]}">${t[1]}</button>`).join('') : ''); $('head').hidden = !head; T.hidden = !bars; T.className = bar ? '' : 'dock';
-  if (same) { morph($('head'), head); morph($('panel'), h); } else { $('head').innerHTML = head; $('panel').innerHTML = h; }
+  const tabs = bar || (dock ? TABS.map(t => `<button class="t" data-tab="${t[0]}" aria-selected="${tab === t[0]}">${t[1]}</button>`).join('') : '');
+  // Only what is different changes. The rest of the panel doesn't move or blink.
+  const P = $('panel'), H = $('head'), gone = $('was'), fresh = was.place && (!same || was.tool !== tool), seg = fresh && was.tool === tool && was.tab === tab && h.startsWith('<div class="seg">') && P.querySelector(':scope>.seg'), tall = p.offsetHeight;
+  const slide = chosen(P), moved = same && !fresh && rows(P), named = s => (s.match(/<span[^]*?<\/span>/) || [''])[0]; gone.dataset.for = was.tab || tab;
+  if (fresh && was.head && named(was.head) !== named(head)) away(gone, H, null); if (fresh) { if (seg) { if (seg.nextElementSibling) away(gone, P, seg.nextElementSibling); } else away(gone, P); } if (was.bars && was.bars !== bars) away(gone, T);
+  $('head').hidden = !head; T.hidden = !bars; T.className = bar ? '' : 'dock'; T.dataset.for = document.body.dataset.tab = tab;
+  if (H.firstChild) morph(H, head); else { H.innerHTML = head; if (fresh && !was.head) play(H, [{ opacity: 0 }, { opacity: 1 }], 220); }
+  if (seg) { const t = document.createElement('template'); t.innerHTML = h; const n = t.content.firstElementChild, k = n.outerHTML; n.remove(); const b = [...seg.children]; b.forEach((q, i) => q.setAttribute('aria-pressed', new RegExp('data-v="' + q.dataset.v + '" aria-pressed="true"').test(k))); P.append(t.content); } else if (fresh || !was.place) P.innerHTML = h; else morph(P, h);
   if (was.bars === bars) morph(T, tabs); else T.innerHTML = tabs;
+  for (const r of document.querySelectorAll('body>.ripple')) { const g = r.of.closest('#was>*'); if (g) g.append(r); else if (!r.of.isConnected) r.remove(); } // a press mark leaves with its button
+  slide(); if (moved) moved();
+  if (was.place && p.offsetHeight > tall + 2) play(p, [{ clipPath: `inset(${p.offsetHeight - tall}px 0 0 0)` }, { clipPath: 'inset(0 0 0 0)' }], 320);
   if (!same) { const r = p.querySelector('[data-k=cats]'); if (r) r.scrollLeft = panel.cats || 0; }
   // The chosen one is always in view.
   p.querySelectorAll('.row [aria-pressed=true]').forEach(b => { const r = b.parentNode, x = b.offsetLeft - r.offsetLeft, to = x < r.scrollLeft + 14 ? x - 60 : x + b.offsetWidth > r.scrollLeft + r.clientWidth - 14 ? x + b.offsetWidth - r.clientWidth + 60 : null; if (to !== null) r.scrollTo({ left: to, behavior: r.closest('#tabs') ? (was.bars === bars ? 'smooth' : 'auto') : same ? 'smooth' : 'auto' }); });
-  // Going in slides one way, coming back slides the other. The slat under the tools slides to the new one.
-  if (was.place && !same) {
-    const d = Math.sign(deep - was.deep || order - was.order) || 1, go = [{ opacity: 0, transform: `translateX(${d * 28}px)` }, { opacity: 1, transform: 'translateX(0)' }];
-    play($('panel'), go, 280); if (head) play($('head'), go, 280); if (was.bars !== bars && bars) play(T, go, 280);
-  } else if (same && was.tool !== tool) play($('panel'), [{ opacity: 0 }, { opacity: 1 }], 200);
+  // Going in slides a little one way, coming back the other. The slat under the tools slides to the new one.
+  if (was.place && deep !== was.deep) play(P, [{ transform: `translateX(${Math.sign(deep - was.deep) * 16}px)` }, { transform: 'translateX(0)' }], 280);
   const m1 = mark(); if (m0 && m1 && was.bars === bars && Math.abs(m0[1] - m1[1]) > 1) play(m1[0], [{ transform: `translateX(${m0[1] - m1[1]}px) skewX(-32deg)` }, { transform: 'translateX(0) skewX(-32deg)' }], 300, { pseudoElement: '::before' });
   if (same) for (const r of p.querySelectorAll('.lay')) { // layers slide to their new places
     r.getAnimations().forEach(a => a.cancel()); const y = at.get(r.dataset.id), d = y - r.getBoundingClientRect().top;
     if (y === undefined) play(r, [{ opacity: 0, transform: 'scale(.96)' }, { opacity: 1, transform: 'none' }], 240); else if (Math.abs(d) > 1) play(r, [{ transform: `translateY(${d}px)` }, { transform: 'translateY(0)' }], 280);
   }
-  panel.was = { place, bars, deep, tool, order };
+  panel.was = { place, bars, deep, tool, tab, head };
   $('undo').disabled = !undo.length; $('redo').disabled = !redo.length; $('cmp').disabled = !edited();
 }
 
@@ -256,7 +261,7 @@ const ACT = {
   cat: v => { cat = v; const l = inside(); sel = doc.layers.filter(y => !y.done && l.some(e => e.id === y.fx)).pop()?.id ?? null; },
   back: () => { // one step out, wherever you are
     if (tab === 'crop') return ACT.cancel();
-    if (from) { tab = from; from = tool = cat = ''; } else if (tab === 'adjust' || tab === 'film') { if (desk.s.page) desk.s.page = ''; else go(go.was || 'effects'); } else if (tool) tool = ''; else { cat = ''; sel = null; }
+    if (from) { tab = from; from = tool = cat = ''; } else if (tab === 'adjust' || tab === 'film') { if (desk.s.page && tool !== 'frame') desk.s.page = ''; else go(go.was || 'effects'); } else if (tool) tool = ''; else { cat = ''; sel = null; }
   },
   none: () => { if (layer()) ACT.delete(sel); },
   pick: v => {
@@ -590,7 +595,7 @@ $('save').onclick = () => {
   const soon = () => { ++turn; clearTimeout(guess.t); guess.t = setTimeout(() => { if (d.open && q('#kb')) guess(); }, 140); };
   const show = keepText => {
     const [w, h] = dims(), tall = d.offsetHeight; q('#dims').textContent = `${w} × ${h} pixels`; q('#own').hidden = size !== 'custom'; q('#fine').hidden = set.type === 'png';
-    for (const b of d.querySelectorAll('button[data-a]')) b.setAttribute('aria-pressed', b.dataset.v === (b.dataset.a === 'size' ? size : set.type));
+    const slide = chosen(d); for (const b of d.querySelectorAll('button[data-a]')) b.setAttribute('aria-pressed', b.dataset.v === (b.dataset.a === 'size' ? size : set.type)); slide();
     if (show.up) resheet(d, tall); show.up = 1; if (keepText !== 'w') q('#ow').value = w; if (keepText !== 'h') q('#oh').value = h;
     const r = q('#fine input'); r.style.setProperty('--p', (r.value - r.min) / (r.max - r.min) * 100 + '%'); q('#fine output').textContent = set.q; soon();
   };
@@ -659,7 +664,7 @@ const idle = f => window.requestIdleCallback ? requestIdleCallback(f, { timeout:
     end(); const b = e.target.closest('button,summary'); if (!b || b.disabled || b.matches('.dot,.grip,[data-wheel]')) return; const r = now = { x: e.clientX, y: e.clientY };
     r.wait = setTimeout(() => { // a moment later, so that scrolling a list doesn't flash
       const t = b.classList.contains('card') ? b.firstElementChild : b, q = t.getBoundingClientRect(), n = r.n = document.createElement('div'), i = document.createElement('i'), R = Math.hypot(Math.max(r.x - q.left, q.right - r.x), Math.max(r.y - q.top, q.bottom - r.y)); if (!q.width) return;
-      n.className = 'ripple'; Object.assign(n.style, { left: q.left + 'px', top: q.top + 'px', width: q.width + 'px', height: q.height + 'px', borderRadius: getComputedStyle(t).borderRadius }); Object.assign(i.style, { left: r.x - q.left - R + 'px', top: r.y - q.top - R + 'px', width: R * 2 + 'px', height: R * 2 + 'px' }); n.append(i);
+      n.className = 'ripple'; n.of = b; Object.assign(n.style, { left: q.left + 'px', top: q.top + 'px', width: q.width + 'px', height: q.height + 'px', borderRadius: getComputedStyle(t).borderRadius }); Object.assign(i.style, { left: r.x - q.left - R + 'px', top: r.y - q.top - R + 'px', width: R * 2 + 'px', height: R * 2 + 'px' }); n.append(i);
       const d = $('dlg'); if (d.open) { const o = d.getBoundingClientRect(); n.style.left = q.left - o.left + 'px'; n.style.top = q.top - o.top + d.scrollTop + 'px'; n.style.position = 'absolute'; } (d.open ? d : document.body).append(n); play(i, [{ transform: 'scale(.25)' }, { transform: 'none' }], 320); setTimeout(() => { if (r !== now) n.remove(); }, 900);
     }, 50);
   }, true);
