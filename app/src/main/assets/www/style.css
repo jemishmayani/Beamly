@@ -179,6 +179,7 @@ dialog img{display:block;max-width:100%;max-height:40vh;margin:0 auto 14px;borde
 
 #tabs.dock .t{flex:1 1 0;min-width:0;padding:0 2px;font-size:clamp(13.5px,4vw,15.5px)}
 
+table{width:100%;border-collapse:collapse;font-size:15px}td{padding:7px 0;border-bottom:1px solid #ffffff12}td:last-child{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}.slow td:last-child{color:#ffb089}
 /* Movement: short, and only opacity and position, so it stays smooth. */
 @keyframes in{from{opacity:0}}
 @keyframes rise{from{opacity:0;transform:translateY(18px)}}

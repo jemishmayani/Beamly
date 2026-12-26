@@ -6,6 +6,7 @@ import * as drafts from './drafts.js';
 import { findPerson } from './person.js';
 import * as update from './update.js';
 import { ADJ, ZERO, FILM0, used, filmOn } from './grade.js';
+import { speed } from './speed.js';
 import { studio } from './studio.js';
 import { mount, WHOLE, OLD } from './frames.js';
 import { play, morph, glide, spin, resheet } from './motion.js';
@@ -85,9 +86,10 @@ function paint() {
   if (!photo || document.body.dataset.screen !== 'edit') return;
   hold(); const f = frame(); if (!f.w || !f.h) return;
   // While a finger is moving, draw a little coarser if this phone needs it. The still picture is always full quality.
-  const busy = eng.hurry = !!g || sliding || handling || coasting, now = performance.now();
+  const busy = !!g || sliding || handling || coasting, now = performance.now();
   if (busy && last) { const ms = now - last; slow = ms > 26 ? slow + 1 : 0; if (slow > 1) pace = Math.max(.5, pace - (ms > 90 ? .25 : .125)); } else slow = 0; // two slow frames in a row, so a resting finger doesn't count
-  last = busy ? now : 0; clearTimeout(paint.t);
+  if (busy && !paint.was) pace = Math.min(1, pace + .125); // one slow moment shouldn't leave every later drag coarse
+  paint.was = busy; eng.hurry = busy && !sharp; last = busy ? now : 0; clearTimeout(paint.t);
   if (busy && pace < 1) paint.t = setTimeout(() => { sharp = true; draw(); }, 220); // the finger is resting: show it at full quality
   const q = Math.min(devicePixelRatio || 1, 2.5, 1800 / Math.max(f.w, f.h)) * (busy && !sharp ? pace : 1), region = [f.ux - f.rw * f.cx, f.uy - f.rh * f.cy, f.rw, f.rh];
   eng.draw(orig ? { adj: ZERO, layers: [], film: frameOnly(doc.film) } : shown(doc), region, Math.round(f.w * q), Math.round(f.h * q), f.k * q * Math.max(photo.width, photo.height) > 2600, busy && !sharp && pace < 1 ? 36 : 72, soft && !busy && !orig); if (!busy) soft = false; if (sharp) { sharp = false; last = 0; }
@@ -242,7 +244,7 @@ function place(id) {
   const f = FX[id], a = photo.width / photo.height, c = Math.max(1, a / .75), v = x => Math.min(.95, Math.max(.05, x));
   return f.cat === 'light_leaks' ? { x: v(f.at[0]), y: v(f.at[1]) } : { x: v(.5 + (f.at[0] - .5) * .75 * c / a), y: v(.5 + (f.at[1] - .5) * c) };
 }
-const newFx = id => ({ id: uid++, type: 'fx', lens: 1, fx: id, on: true, opacity: .85, ...place(id), scale: 1, angle: 0, fh: false, fv: false, hue: 0, sat: 1, bright: 1, blur: 0, share: .35, adapt: .7, blend: FX[id].blend, mask: null });
+const newFx = (id, at) => ({ id: uid++, type: 'fx', lens: 1, fx: id, on: true, opacity: .85, ...(at || place(id)), scale: 1, angle: 0, fh: false, fv: false, hue: 0, sat: 1, bright: 1, blur: 0, share: .35, adapt: .7, blend: FX[id].blend, mask: null });
 const newLight = k => { const l = { id: uid++, type: 'light', on: true, opacity: 1, bright: .35, mask: null, kind: k, ...LIGHTS[k] }; if (l.mode === 0) moveSource(l, ...eng.hot); else if (l.mode === 1 && k !== 'Neon stage' && eng.hot[1] < .3) [l.lx, l.ly] = eng.hot; /* a window or lamp near the top: shine from there */ return l; };
 const MAX = 12;
 function add(l) { if (doc.layers.length >= MAX) { undo.pop(); note('You can use up to 12 layers. Remove one to add more.'); return false; } // never exactly on top of one that is already there
@@ -649,12 +651,27 @@ const idle = f => window.requestIdleCallback ? requestIdleCallback(f, { timeout:
 // Shows that a photo is on its way in.
 function opened(b) { document.querySelectorAll('.busy').forEach(n => n.classList.remove('busy')); b?.classList.add('busy'); const w = b?.id === 'open'; $('open').innerHTML = w ? '<i class="ring"></i>Opening…' : ic('photo') + 'Choose a photo'; }
 $('open').onclick = () => $('file').click(); $('file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) opening(f); };
-$('about').onclick = () => dialog('<h2>About Beamly</h2><p>Beamly works entirely on your phone. It has no ads and no accounts, and it never collects or uploads your photos.' + (update.can ? ' It goes online for one thing only: to ask GitHub if there is a newer version.' : ' It has no internet access.') + '</p><p>It opens only the photos you choose. Saved copies go to the Beamly album in your gallery, without location details.</p><p>Your last 8 edits are kept inside the app so you can carry on later. Remove them from the home screen at any time.</p><p>Every effect in Beamly was made for this app. The fonts are Unbounded and Figtree, used under the SIL Open Font License. Icons are by Lucide. Behind person uses the MODNet and NanoDet models (Apache 2.0) and ONNX Runtime (MIT).</p>' + (update.can ? '<button class="plain" data-v="check">Check for updates</button>' : '') + '<small>' + esc(`${update.version ? 'Version ' + update.version + '. ' : ''}Graphics: ${eng?.info.gpu || 'none'}. Last photo: ${eng?.info.photo || 'none'}. ${decoded}`) + '</small>' + OK, async (b, d) => {
-  if (b.dataset.v !== 'check') return d.close(); if (b.disabled) return;
+$('about').onclick = () => dialog('<h2>About Beamly</h2><p>Beamly works entirely on your phone. It has no ads and no accounts, and it never collects or uploads your photos.' + (update.can ? ' It goes online for one thing only: to ask GitHub if there is a newer version.' : ' It has no internet access.') + '</p><p>It opens only the photos you choose. Saved copies go to the Beamly album in your gallery, without location details.</p><p>Your last 8 edits are kept inside the app so you can carry on later. Remove them from the home screen at any time.</p><p>Every effect in Beamly was made for this app. The fonts are Unbounded and Figtree, used under the SIL Open Font License. Icons are by Lucide. Behind person uses the MODNet and NanoDet models (Apache 2.0) and ONNX Runtime (MIT).</p>' + (update.can ? '<button class="plain" data-v="check">Check for updates</button>' : '') + '<button class="plain" data-v="speed">Speed test</button><small>' + esc(`${update.version ? 'Version ' + update.version + '. ' : ''}Graphics: ${eng?.info.gpu || 'none'}. Last photo: ${eng?.info.photo || 'none'}. ${decoded}`) + '</small>' + OK, async (b, d) => {
+  if (b.dataset.v === 'speed') return speedTest(); if (b.dataset.v !== 'check') return d.close(); if (b.disabled) return;
   b.disabled = true; b.textContent = 'Checking…'; let t = 'You have the newest version';
   try { if (await look()) { if (b.isConnected) offer(); return; } } catch (x) { console.error(x); t = 'Couldn’t check. Are you online?'; }
   b.textContent = t; b.disabled = false;
 });
+
+// How long this phone needs for one picture, for each kind of work.
+async function speedTest() {
+  const d = $('dlg'), q = Math.min(devicePixelRatio || 1, 2.5, 1800 / Math.max(innerWidth, innerHeight)), w = Math.round(innerWidth * q), h = Math.round(innerHeight * q); await leaving; if (photo) return;
+  dialog('<h2>Testing…</h2><p>This takes up to a minute. Keep the app open.</p><progress max="1" value="0"></progress>', () => {}); d.dataset.busy = 1;
+  try {
+    const r = await speed(eng, { light: newLight, fx: newFx, w, h, step: p => { const g = d.querySelector('progress'); if (g) g.value = p; } }), ms = v => v < 10 ? v.toFixed(1) : Math.round(v); delete d.dataset.busy;
+    const text = [`Beamly ${update.version || 'in a browser'}, ${w} x ${h}`, eng.info.gpu, navigator.userAgent, `Opening a 12 megapixel photo: ${ms(r.open)} ms`, ...r.rows.map(x => `${x.name}: ${ms(x.now)} ms (redrawing everything: ${ms(x.all)})`)].join('\n');
+    dialog(`<h2>Speed test</h2><p>Milliseconds for one picture while you drag. Under 16 is fully smooth.</p><table>${r.rows.map(x => `<tr${x.now > 33 ? ' class="slow"' : ''}><td>${x.name}</td><td>${ms(x.now)}</td></tr>`).join('')}</table>` + acts(['no', 'close', 'Close'], ['go', 'copy', 'Copy the results', 'Copy the results']), async (b, d) => {
+      if (b.dataset.v !== 'go') return d.close(); let ok = true;
+      try { await navigator.clipboard.writeText(text); } catch { const t = document.createElement('textarea'); t.value = text; d.append(t); t.select(); ok = document.execCommand('copy'); t.remove(); }
+      note(ok ? 'Copied. Paste it into the chat.' : 'Couldn’t copy. Take a screenshot instead.', 2600);
+    }, 'sheet');
+  } catch (x) { console.error(x); delete d.dataset.busy; dialog('<h2>The test stopped</h2><p>Your phone may be low on memory. Close other apps and try again.</p>' + OK, (b, d) => d.close()); }
+}
 
 // ---------- newer versions ----------
 let fresh = null;

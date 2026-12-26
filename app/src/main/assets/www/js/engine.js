@@ -1,13 +1,14 @@
 // Draws the photo, its adjustments and every layer with WebGL 2.
 import { EFFECTS } from './effects.js';
-import { VERT, BASE, EFFECT, LIGHT, GLOW, BLUR, FILM, SHOW } from './shaders.js';
+import { VERT, CLEAN, BASE, EFFECT, LIGHT, GLOW, BLUR, FILM, SHOW } from './shaders.js';
 import { mount, WHOLE } from './frames.js';
 import { ZERO, guide, curved, curveTable, filmOn, lutOn, lutKey, cube, hue3, used, MIX, GRADE } from './grade.js';
 
 const BLEND = { screen: 0, multiply: 1, normal: 2, add: 3, overlay: 4, softlight: 5 };
 const FX = Object.fromEntries(EFFECTS.map(e => [e.id, e]));
 
-const SRC = { BASE, EFFECT, LIGHT, GLOW, BLUR, FILM, SHOW };
+const CLEANS = ['noise', 'cnoise', 'sharpen', 'defringe'];
+const SRC = { CLEAN, BASE, EFFECT, LIGHT, GLOW, BLUR, FILM, SHOW };
 
 export class Engine {
   constructor(canvas, onReady) {
@@ -26,7 +27,7 @@ export class Engine {
     const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    this.buf = this.past = this.tile = this.glowing = this.counting = null; this.bw = this.bh = 0; this.at = -1; this.shows ||= 0;
+    this.buf = this.past = this.tile = this.glowing = this.counting = null; this.bw = this.bh = 0; this.at = -1; this.shows ||= 0; this.shot = { keep: null }; this.halo = { keep: null }; this.forget(); this.fast = this.hurry = this.fading = false;
     const dbg = gl.getExtension('WEBGL_debug_renderer_info');
     this.info = { gpu: String(gl.getParameter(dbg ? dbg.UNMASKED_RENDERER_WEBGL : gl.RENDERER)), max: gl.getParameter(gl.MAX_TEXTURE_SIZE), photo: '' };
     this.white = this.texture(); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255]));
@@ -35,6 +36,9 @@ export class Engine {
     this.maps.guide = this.table(1, 1, new Float32Array([0, .5, 0, 0])); this.air = [1, 1, 1];
   }
 
+  // Drops what earlier drawings left to reuse.
+  forget() { for (const s of [this.shot, this.halo]) { s.kept = 0; s.keys = null; } this.glowOf = this.miniOf = ''; this.late = false; }
+  stamp(o) { if (!o) return 0; this.stamps ||= new WeakMap(); let n = this.stamps.get(o); if (!n) this.stamps.set(o, n = this.stampN = (this.stampN || 0) + 1); return n; }
   // Readies the next drawing step nobody has used yet, so the first use doesn't stall. True while there are more.
   warm() { const k = Object.keys(SRC).find(k => !this.prog[k]); if (k && !this.lost) this.prog[k] = this.program(SRC[k]); return !!k; }
   program(frag) {
@@ -66,10 +70,13 @@ export class Engine {
     return o;
   }
   // Glow around bright parts, worked out on a small copy of the whole picture, so it is the same on screen and in the saved file.
-  glow(doc, get) {
+  glow(doc, get, key) {
+    // While a finger moves, the glow is refreshed on every second drawing. It is so soft that nobody can tell.
+    if (this.pyramid && (this.glowOf === key || (this.fast && this.glowOf && !this.late))) { this.late = this.glowOf !== key; return this.pyramid.l.map(l => l.b[1].t); } this.glowOf = key; this.late = false;
     const gl = this.gl, k = 512 / Math.max(this.w, this.h), W = Math.max(16, Math.round(this.w * k)), H = Math.max(16, Math.round(this.h * k)), f = doc.film; let out;
     this.aside(W, H, () => {
-      const src = this.buf[this.compose({ ...doc, film: null }, [0, 0, 1, 1], -1, get, 24, true)].t, big = [this.bw, this.bh];
+      if (this.halo.w !== W || this.halo.h !== H) { this.free(this.halo.keep); this.halo = { keep: null, kept: 0, keys: null, w: W, h: H }; }
+      const l = this.steps({ ...doc, film: null }, [0, 0, 1, 1], -1, get, 24, true), src = this.buf[this.rerun(this.halo, l, l.map(s => s.key))].t, big = [this.bw, this.bh];
       if (!this.pyramid || this.pyramid.W !== W || this.pyramid.H !== H) { for (const p of this.pyramid?.l || []) p.b.forEach(b => this.free(b)); this.pyramid = { W, H, l: [1, 2, 4, 8].map(d => { const w = Math.max(8, Math.round(W / d)), h = Math.max(8, Math.round(H / d)); return { w, h, b: [this.target(w, h, this.deep), this.target(w, h, this.deep)] }; }) }; }
       let from = src;
       this.pyramid.l.forEach((l, i) => {
@@ -129,7 +136,7 @@ export class Engine {
   }
 
   setPhoto(src) {
-    const gl = this.gl; if (this.photo) gl.deleteTexture(this.photo);
+    this.forget(); this.at = -1; const gl = this.gl; if (this.photo) gl.deleteTexture(this.photo);
     this.source = src; this.w = src.width; this.h = src.height; this.study(src); { const g = guide(src); this.keepMap('guide', this.table(g.w, g.h, g.data)); this.air = g.air; }
     // Draw it small, read it back and compare. If the phone got it wrong, try a gentler way.
     const tries = [[4096, true], [2048, true], [2048, false], [1024, false]]; let ok = false;
@@ -230,37 +237,62 @@ export class Engine {
   }
 
   // A small picture of everything below layer n, for the water drops to bend.
-  behind(doc, n, get) {
+  behind(doc, n, get, key) {
+    if (this.mini && this.miniOf === key) return this.miniT; this.miniOf = key;
     const gl = this.gl, big = [this.buf, this.bw, this.bh], k = 720 / Math.max(this.w, this.h);
     [this.buf, this.bw, this.bh] = this.mini || [null, 0, 0]; this.resize(Math.max(8, Math.round(this.w * k)), Math.max(8, Math.round(this.h * k)));
     const { t } = this.buf[this.compose({ ...doc, layers: doc.layers.slice(0, n) }, [0, 0, 1, 1], -1, get, 24, true)];
     gl.bindTexture(gl.TEXTURE_2D, t); gl.generateMipmap(gl.TEXTURE_2D);
-    this.mini = [this.buf, this.bw, this.bh]; [this.buf, this.bw, this.bh] = big; return t;
+    this.mini = [this.buf, this.bw, this.bh]; [this.buf, this.bw, this.bh] = big; return this.miniT = t;
   }
 
-  compose(doc, region, flip, get, steps = 72, small = false) {
-    this.pass('BASE', this.buf[0], region, flip, this.tune(doc.adj), { photo: this.photo, guide: this.maps.guide, curves: this.maps.curves || this.white }); let i = 0, room = 0;
+  // The drawing steps, bottom to top, each with a key that changes whenever its result would.
+  steps(doc, region, flip, get, steps = 72, small = false, few = 0) {
+    const a = this.tune(doc.adj), clean = CLEANS.some(k => a[k]), l = [], add = (key, run) => l.push({ key, run }); let room = 0;
+    if (clean) add('c' + few + ['noise', 'nDetail', 'cnoise', 'sharpen', 'sRadius', 'sDetail', 'sMask', 'defringe'].map(k => a[k]), (under, out) => this.pass('CLEAN', out, region, flip, { ...a, few }, { photo: this.photo }));
+    add('b' + few + JSON.stringify(doc.adj), (under, out) => this.pass('BASE', out, region, flip, { ...a, few, cleaned: clean ? 1 : 0 }, { photo: this.photo, guide: this.maps.guide, curves: this.maps.curves || this.white, under: clean ? under : this.white }));
     for (const [n, y] of doc.layers.entries()) {
       if (!y.on) continue;
-      const under = this.buf[i].t, mask = this.maskTex(y.mask);
+      const key = steps + JSON.stringify({ ...y, mask: this.stamp(y.mask) + '.' + (y.mask?.v ?? 0), before: 0, name: 0 });
       if (y.type === 'light') { // several lights share one dark room: only the darkest setting counts, once
         const was = 1 - .75 * room; room = Math.max(room, y.dim * y.opacity); const dim = (1 - (1 - .75 * room) / was) / .75 / Math.max(y.opacity, .01);
-        this.pass('LIGHT', this.buf[1 - i], region, flip, { ...y, dim, steps, light: [y.lx, y.ly], aim: [y.ax, y.ay], colour: hex(y.col), level: this.level(y.bright ?? .35) }, { under, photo: this.photo, mask });
+        add(key, (under, out) => this.pass('LIGHT', out, region, flip, { ...y, dim, steps, light: [y.lx, y.ly], aim: [y.ax, y.ay], colour: hex(y.col), level: this.level(y.bright ?? .35) }, { under, photo: this.photo, mask: this.maskTex(y.mask) }));
       } else {
-        const t = get(y); if (!t) continue; const wet = FX[y.fx].cat === 'water_drops', scene = !wet ? this.white : small ? this.photo : this.behind(doc, n, get);
-        this.pass('EFFECT', this.buf[1 - i], region, flip, {
-          wet: wet ? 1 : 0, whole: y.person ? 1 : 0, steps, adapt: y.adapt ?? .7, opacity: y.opacity, scale: this.grown(y), angle: y.angle, hue: y.hue * Math.PI, sat: y.sat, bright: y.bright, blur: y.blur, pos: [y.x, y.y], pivot: FX[y.fx].pivot,
-          mirror: [y.fh ? -1 : 1, y.fv ? -1 : 1], blend: BLEND[y.blend], cover: Math.max(1, this.w / this.h / .75) * FX[y.fx].size, edge: FX[y.fx].edge, live: FX[y.fx].cat === 'sun_rays' ? 1 : 0, level: this.level(y.share ?? .35),
-        }, { under, tex: t, mask, photo: this.photo, scene });
+        const t = get(y); if (!t) continue; const wet = FX[y.fx].cat === 'water_drops', below = l.map(s => s.key).join('|');
+        add(key + '#' + this.stamp(t), (under, out) => {
+          const scene = !wet ? this.white : small ? this.photo : this.behind(doc, n, get, below);
+          this.pass('EFFECT', out, region, flip, {
+            wet: wet ? 1 : 0, whole: y.person ? 1 : 0, steps, adapt: y.adapt ?? .7, opacity: y.opacity, scale: this.grown(y), angle: y.angle, hue: y.hue * Math.PI, sat: y.sat, bright: y.bright, blur: y.blur, pos: [y.x, y.y], pivot: FX[y.fx].pivot,
+            mirror: [y.fh ? -1 : 1, y.fv ? -1 : 1], blend: BLEND[y.blend], cover: Math.max(1, this.w / this.h / .75) * FX[y.fx].size, edge: FX[y.fx].edge, live: FX[y.fx].cat === 'sun_rays' ? 1 : 0, level: this.level(y.share ?? .35),
+          }, { under, tex: t, mask: this.maskTex(y.mask), photo: this.photo, scene });
+        });
       }
-      i = 1 - i;
     }
     if (!small && filmOn(doc.film)) { // the film stage comes last, over the photo and everything added to it
-      const f = doc.film, g = f.hal || f.bloom ? this.glow(doc, get) : [], has = this.lut(f, this.fast); if (!this.maps.lut) this.keepMap('lut', this.table(2, 2, new Float32Array(32), 2));
-      this.pass('FILM', this.buf[1 - i], region, flip, { ...f, frame: 0, outer: [1, 1], ...mount(f, this.w, this.h)?.uni, sheet: this.sheet(doc), hasLut: has, lutN: this.lutN || 2 }, { under: this.buf[i].t, lut: this.maps.lut, g0: g[0], g1: g[1], g2: g[2], g3: g[3] }); i = 1 - i;
+      const f = doc.film, below = l.map(s => s.key).join('|') + f.halFrom + '/' + f.bloomFrom;
+      add('f' + JSON.stringify(f) + this.fast, (under, out) => {
+        const g = f.hal || f.bloom ? this.glow(doc, get, below) : [], has = this.lut(f, this.fast); if (!this.maps.lut) this.keepMap('lut', this.table(2, 2, new Float32Array(32), 2));
+        this.pass('FILM', out, region, flip, { ...f, frame: 0, outer: [1, 1], ...mount(f, this.w, this.h)?.uni, sheet: this.sheet(doc), hasLut: has, lutN: this.lutN || 2 }, { under, lut: this.maps.lut, g0: g[0], g1: g[1], g2: g[2], g3: g[3] });
+      });
     }
-    return i;
+    return l;
   }
+  // Runs the steps. Leaves the result in this.buf[returned index].
+  run(l, from = 0, under = null, save = 0, slot = null) {
+    let i = 0; for (let n = from; n < l.length; n++) {
+      l[n].run(under?.t, this.buf[i]); under = this.buf[i];
+      if (n + 1 === save) { this.buf[i] = slot.keep || this.target(this.bw, this.bh); slot.keep = under; slot.kept = save; } // handed over, not copied
+      i = 1 - i;
+    }
+    return 1 - i;
+  }
+  // Takes everything below the first step that changed from last time. A slot remembers one picture, its steps and how far it got.
+  rerun(slot, l, keys) {
+    let d = 0; const was = slot.keys; while (was && !this.plain && d < keys.length && keys[d] === was[d]) d++;
+    const top = Math.min(d, l.length - 1), k = slot.keep && slot.kept <= top ? slot.kept : 0; if (slot.kept > top) slot.kept = 0;
+    slot.keys = keys; this.ran = l.length - k; return this.run(l, k, k ? slot.keep : null, top > k ? top : 0, slot);
+  }
+  compose(doc, region, flip, get, steps, small) { return this.run(this.steps(doc, region, flip, get, steps, small)); }
 
   // Draws the visible region. Effects that are still loading appear as soon as they arrive.
   // The part of the picture that ends up in the file: the photo, or the photo in its frame.
@@ -268,7 +300,7 @@ export class Engine {
   draw(doc, region, w, h, full, steps, soft) {
     if (this.lost || !this.photo) return;
     if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
-    if (!this.buf || this.bw !== w || this.bh !== h) { this.resize(w, h); this.free(this.past); this.past = null; this.at = -1; }
+    if (!this.buf || this.bw !== w || this.bh !== h) { this.resize(w, h); this.free(this.past); this.free(this.shot.keep); this.past = null; this.shot = { keep: null, kept: 0, keys: null }; this.at = -1; }
     const ids = new Set(doc.layers.filter(y => y.fx).map(y => y.fx)), sharp = full && ids.size <= 3;
     const get = y => {
       const want = this.tex.get(y.fx + (sharp ? '@full' : ''));
@@ -277,12 +309,18 @@ export class Engine {
       return this.tex.get(y.fx)?.t || this.tex.get(y.fx + '@full')?.t;
     };
     // A change of effect fades in over the picture that was there. Only the last, cheap step runs again for each frame of the fade.
-    const same = soft && this.at >= 0 && this.seen?.every((v, i) => Math.abs(v - region[i]) < 1e-6), n = ++this.shows;
-    if (same) { this.past ||= this.target(w, h); [this.past, this.buf[this.at]] = [this.buf[this.at], this.past]; }
-    this.fast = this.hurry; this.at = this.compose(doc, region, 1, get, steps); this.fast = false; this.seen = region;
+    this.fast = this.hurry; const l = this.steps(doc, region, 1, get, steps, false, steps < 72 ? 1 : 0), view = region.join(), keys = l.map(s => view + s.key), was = this.shot.keys;
+    const still = this.at >= 0 && !this.plain && was?.length === keys.length && keys.every((k, i) => k === was[i]) && !this.late, fading = this.fading;
+    if (!(still && fading)) this.shows++;
+    const n = this.shows, same = soft && !still && this.at >= 0 && this.seen?.every((v, i) => Math.abs(v - region[i]) < 1e-6);
+    if (!still) {
+      if (same) { this.past ||= this.target(w, h); [this.past, this.buf[this.at]] = [this.buf[this.at], this.past]; }
+      this.at = this.rerun(this.shot, l, keys); this.seen = region;
+    } else this.ran = 0;
+    this.fast = false; if (still && fading) return; this.fading = same;
     const t0 = performance.now(), step = () => {
       if (n !== this.shows || this.lost || this.at < 0) return; const t = same ? Math.min(1, (performance.now() - t0) / 240) : 1;
-      this.pass('SHOW', null, region, 1, { mixed: t * (2 - t), monitor: this.watch, sheet: this.sheet(doc) }, { under: this.buf[this.at].t, was: (same ? this.past : this.buf[this.at]).t }); if (t < 1) requestAnimationFrame(step);
+      this.pass('SHOW', null, region, 1, { mixed: t * (2 - t), monitor: this.watch, sheet: this.sheet(doc) }, { under: this.buf[this.at].t, was: (same ? this.past : this.buf[this.at]).t }); if (t < 1) requestAnimationFrame(step); else this.fading = false;
     }; step();
     if (!sharp) for (const k of [...this.tex.keys()]) if (k.endsWith('@full') && this.tex.get(k).t && this.tex.get(k.slice(0, -5))?.t) this.drop(k);
     this.trim(ids);

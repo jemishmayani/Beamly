@@ -37,22 +37,16 @@ vec3 emitted(sampler2D pic, vec2 from, vec2 source, float level, float far, floa
 }
 `;
 
-export const BASE = HEAD + `
-uniform sampler2D photo, guide, curves;
-uniform float exposure, contrast, highlights, shadows, whites, blacks, warmth, tint, vibrance, saturation;
-uniform float sharpen, sRadius, sDetail, sMask, texture_, clarity, dehaze, noise, nDetail, cnoise, defringe;
-uniform float fade, vignette, vMid, vRound, vFeather, vLights, grain, gSize, gRough, curved, mixed, graded, wBlend, wBal;
-uniform vec3 air, bands[8], wheel[4]; // bands: hue, saturation, luminance. wheel: shadows, midtones, highlights, everything
-uniform vec3 wheelTint[4];
+// Cleaning up: noise, sharpening, colour fringes. Apart from the rest, so that other sliders can reuse it.
+export const CLEAN = HEAD + `
+uniform sampler2D photo; uniform float sharpen, sRadius, sDetail, sMask, noise, nDetail, cnoise, defringe, few;
 vec3 P(vec2 p){ return texture(photo, p).rgb; }
-float soft(float x){ return x < .8 ? x : .8 + .2 * (1. - exp((.8 - x) / .2)); }
-float cloud(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
 void main(){
   vec3 c = P(uv); vec2 px = 1. / size;
-  // 1. Cleaning up
   if (noise > 0. || cnoise > 0.) {
     float l0 = luma(c), wide = max(size.x, size.y) / 2400.; vec3 near = c, tone = c; float a = 1., b = 1., t = mix(.16, .035, nDetail) * (.35 + noise);
     for (int i = 0; i < 16; i++) {
+      if (few > .5 && i > 6) break;
       float g = float(i) * 2.39996, r = sqrt(float(i) + .6); vec2 d = vec2(cos(g), sin(g)) * r * px;
       vec3 n = P(uv + d * max(1., wide)); float e = (luma(n) - l0) / t, w = exp(-e * e * .5 - r * .1); near += n * w; a += w;
       n = textureLod(photo, uv + d * 3.5 * max(1., wide), 1.5).rgb; e = (luma(n) - l0) / .14; w = exp(-e * e * .5); tone += n * w; b += w;
@@ -70,6 +64,21 @@ void main(){
     vec2 d = 3. * px * max(1., max(size.x, size.y) / 3000.); float g = max(abs(luma(P(uv + vec2(d.x, 0.))) - luma(P(uv - vec2(d.x, 0.)))), abs(luma(P(uv + vec2(0., d.y))) - luma(P(uv - vec2(0., d.y)))));
     float l = luma(c), f = max(min(c.r, c.b) - c.g, (c.g - max(c.r, c.b)) * .8); c = mix(c, vec3(l), defringe * smoothstep(.02, .1, f) * smoothstep(.12, .35, g));
   }
+  o = vec4(clamp(c, 0., 1.), 1.);
+}`;
+export const BASE = HEAD + `
+uniform sampler2D photo, guide, curves, under; uniform float cleaned, few;
+uniform float exposure, contrast, highlights, shadows, whites, blacks, warmth, tint, vibrance, saturation;
+uniform float texture_, clarity, dehaze;
+uniform float fade, vignette, vMid, vRound, vFeather, vLights, grain, gSize, gRough, curved, mixed, graded, wBlend, wBal;
+uniform vec3 air, bands[8], wheel[4]; // bands: hue, saturation, luminance. wheel: shadows, midtones, highlights, everything
+uniform vec3 wheelTint[4];
+vec3 P(vec2 p){ return texture(photo, p).rgb; }
+float soft(float x){ return x < .8 ? x : .8 + .2 * (1. - exp((.8 - x) / .2)); }
+float cloud(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
+void main(){
+  vec3 c = P(uv); vec2 px = 1. / size;
+  if (cleaned > 0.) c = texelFetch(under, ivec2(gl_FragCoord.xy), 0).rgb; // noise, sharpening and fringes were done in a step of their own
   float l0 = luma(c); vec4 gd = texture(guide, uv); float around = clamp(gd.r * l0 + gd.g, 0., 1.);
   if (texture_ != 0.) {
     float r = max(size.x, size.y) / 700., m = 0.; for (int i = 0; i < 8; i++) { float g = float(i) * .785398; m += luma(textureLod(photo, uv + vec2(cos(g), sin(g)) * r * (i % 2 == 0 ? 1. : .5) * px, max(0., log2(r * .5))).rgb); }
@@ -97,7 +106,7 @@ void main(){
   if (mixed > 0.) {
     // Which colour a spot belongs to is judged from its surroundings, so the blocks of a compressed photo never show.
     float lp = luma(P(uv)), sum = 1., wide = max(size.x, size.y) / 2200.; vec3 near = textureLod(photo, uv, 2.).rgb;
-    for (int i = 0; i < 14; i++) { float g = float(i) * 2.39996; vec3 n = textureLod(photo, uv + vec2(cos(g), sin(g)) * sqrt(float(i) + .6) * 7.5 * max(1., wide) * px, 3.).rgb; float e = (luma(n) - lp) / .11, w = exp(-e * e); near += n * w; sum += w; }
+    for (int i = 0; i < 14; i++) { if (few > .5 && i > 6) break; float g = float(i) * 2.39996; vec3 n = textureLod(photo, uv + vec2(cos(g), sin(g)) * sqrt(float(i) + .6) * 7.5 * max(1., wide) * px, 3.).rgb; float e = (luma(n) - lp) / .11, w = exp(-e * e); near += n * w; sum += w; }
     near = near / sum * vec3(1. + warmth * .2, 1. - tint * .12, 1. - warmth * .22);
     float hn = max(near.r, max(near.g, near.b)), dn = max(hn - min(near.r, min(near.g, near.b)), 1e-4), hb = (hn == near.r ? mod((near.g - near.b) / dn, 6.) : hn == near.g ? 2. + (near.b - near.r) / dn : 4. + (near.r - near.g) / dn) * 60., sb = dn / max(hn, .001);
     float hi = max(c.r, max(c.g, c.b)), lo = min(c.r, min(c.g, c.b)), d = hi - lo;
@@ -341,9 +350,9 @@ void main(){
   } else shape = exp(-pow(dist / (r * mix(.25, 1., spread)), mix(1.7, .9, soft)) * 2.);
   float block = 1.;                                          // 2. dark parts of the photo block it
   if (behind > 0. && mode > .5) {
-    float open = 0., sum = 0., w = 1., j = hash(uv * 917.);
-    for (int i = 0; i < 48; i++) {
-      vec2 q = mix(uv, light, (float(i) + j) / 48.);
+    float open = 0., sum = 0., w = 1., j = hash(uv * 917.); int many = min(48, int(steps) * 2 / 3); // half as many while a slow phone is dragging
+    for (int i = 0; i < many; i++) {
+      vec2 q = mix(uv, light, (float(i) + j) / float(many));
       float inside = step(0., q.x) * step(q.x, 1.) * step(0., q.y) * step(q.y, 1.);
       open += mix(1., smoothstep(.18, .62, luma(textureLod(photo, clamp(q, 0., 1.), 2.).rgb)), inside) * w; sum += w; w *= .985;
     }

@@ -1,7 +1,4 @@
-- Hold a finger on the photo to see it before your edits
-- Adjust and Film are easier to read: sections along the bottom, pages at the top, sliders in cards. Finer settings open inside their own slider with the arrow
-- 28 frames in place of 4: film formats, instant prints and paper borders, with colours. Drag and pinch the picture to place it in the frame
-- Tap any slider twice, or its name, to reset it
-- A better curve: wider, thinner lines, colour buttons, and numbers for the point you hold
-- Keep your own films with a name, or make a LUT file, from one clear button
-- Shuffle in Damage now gives new marks every time
+- Smoother dragging, most of all with several lights or effects: Beamly now redraws only what changed
+- Noise, the colour mixer and lights use a lighter version while a slower phone is dragging, then sharpen when you stop
+- One slow moment no longer leaves later drags coarse
+- New: Speed test, under the i on the home screen. It shows what is slow on your phone, and you can copy the results
