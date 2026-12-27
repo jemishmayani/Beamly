@@ -170,6 +170,7 @@ vec3 framed(vec3 c, vec2 q, float e){
     if (gate > .5 && gate < 1.5) { vec2 v = vec2(-m.x - b.x, abs(abs(m.y) - 2.4)); d = min(d, max(-v.x - .5, v.y * .8 + v.x * .62 - .78)); } // two notches cut in the left side, 3/16 inch apart
     else if (gate > 1.5 && gate < 2.5) { d += (grid(q / U * 3.1 + 5.) - .5) * .034 * U; vec2 v = m / b; c *= 1. - .62 * smoothstep(.55, 1.45, length(v)); }
     else if (gate > 2.5 && gate < 3.5) { vec2 v = m / b; d += (abs(m.x) / b.x > abs(m.y) / b.y ? 1. - v.y * v.y : (1. - v.x * v.x) * .9) * -.012 * U + .008 * U; }
+    else if (gate > 4.5) { float dome = length((m - vec2(0., b.y * .38)) * vec2(1., .985)) - b.x * .985; d = max(d, dome); c *= 1. - .35 * smoothstep(-.16 * U, 0., dome); }
     else if (gate > 3.5) { vec2 v = vec2(b.x + m.x, b.y + m.y); d = max(d, 1.1 - length(v - vec2(5., -.2))); d = max(d, 1.1 - length(v - vec2(9., -.2))); }
     d += fuzz * U * frSoft * (gap > 0. ? .5 : 1.); vec3 t = base * (.96 + .08 * grid(q / U * 90.)); float f = e + .035 * U * frSoft * frSoft;
     if (gap > 0.) { float n = min(box(m - vec2(opening.z + gap, 0.), b, radius * U), box(m + vec2(opening.z + gap, 0.), b, radius * U)); t = mix(mix(vec3(.13, .12, .115), base * .8, .35) * (.7 + .6 * grid(q / U * 5. + 40.)), t, smoothstep(-e, e, n)); }
@@ -181,8 +182,8 @@ vec3 framed(vec3 c, vec2 q, float e){
   }
   float tooth = grid(q / U * 240.) * .6 + grid(q / U * 90.) * .4; vec3 t = base * (.975 + .05 * tooth);
   if (kind > 8.5 && kind < 9.5) return mix(c, base, smoothstep(-e, e, d));
-  if (kind < 2.5) { t *= 1. - .1 * exp(-max(d, 0.) / (.008 * U)); return mix(c, t, smoothstep(-e, e, d + fuzz * U * frSoft * .25)); }
-  if (kind < 3.5 || kind > 9.5) { // the black edge of a negative carrier, printed with the picture
+  if (kind < 2.5) { t *= 1. - .1 * exp(-max(d, 0.) / (.008 * U)); return mix(c, lettered(t, q), smoothstep(-e, e, d + fuzz * U * frSoft * .25)); }
+  if (kind < 3.5 || (kind > 9.5 && kind < 10.5)) { // the black edge of a negative carrier, printed with the picture
     bool peel = kind > 9.5; float w = (peel ? .02 + .05 * grid(q / U * 7. + 3.) : .012) * U * (.7 + frSoft * 1.6), r = fuzz * U * (peel ? 1.4 : .9) * (.3 + frSoft * 2.); vec3 ink = peel ? mix(vec3(.05, .035, .03), vec3(.3, .2, .13), smoothstep(.3, .8, grid(q / U * 16.)) * .6) : vec3(.035);
     float f = e + .004 * U; t = mix(ink, t, smoothstep(w - f, w + f, d + r)); return mix(c, t, smoothstep(-e, e, d + r * .25));
   }
@@ -195,8 +196,41 @@ vec3 framed(vec3 c, vec2 q, float e){
     vec2 a = abs(q - outer * .5) - outer * .5 + .022 * U; float along = a.x > a.y ? q.y : q.x, o = max(a.x, a.y) + (abs(fract(along / U * 13. + grid(vec2(along / U * 4., 2.))) - .5) * 2. * .026 + (grid(vec2(along / U * 60., 8.)) - .5) * .008) * U; t *= mix(vec3(1.), vec3(.9, .85, .74), .35 + .4 * smoothstep(-.09 * U, 0., o));
     c = mix(c, t * (1. - .16 * exp(-max(d, 0.) / (.005 * U))), smoothstep(-e, e, d)); return mix(c, back * (1. - .45 * exp(-max(o, 0.) / (.012 * U))), smoothstep(-e, e, o));
   }
+  if (kind > 10.5) { // more papers
+    vec2 a = abs(m) - b, z = abs(q - outer * .5) - outer * .5; float o = max(z.x, z.y), rim = 0.; vec3 r = mix(c, t, smoothstep(-e, e, d));
+    if (kind < 11.5) { // a stamp: a row of half holes on every side, always a whole number of them
+      bool v = z.x > z.y; float len = v ? outer.y : outer.x, at = v ? q.y : q.x, n = floor(len / (.066 * U) + .5), st = len / n; vec2 h = vec2(mod(at, st) - st * .5, o); float hole = .021 * U - length(h); r *= 1. - .1 * exp(-max(-hole, 0.) / (.004 * U)); return mix(r, back, smoothstep(-e, e, max(hole, o)));
+    }
+    if (kind < 12.5) { // four corners hold the print
+      float edge = box(m, b, 0.); r = mix(r, r * .55, (1. - smoothstep(0., .02 * U, box(m - vec2(.004, .007) * U, b, 0.))) * smoothstep(-e, e, edge)); vec2 v = -a; float lip = .014 * U, k = max(v.x + v.y - .15 * U, -min(v.x, v.y) - lip);
+      vec3 cc = mix(base * 1.5 + .055, base * .8, .25 * grid(q / U * 120.)); cc *= 1. + .35 * smoothstep(.012 * U, 0., abs(v.x + v.y - .137 * U)); r *= 1. - .35 * smoothstep(.02 * U, 0., k) * step(0., k) * step(edge, 0.); return mix(cc, r, smoothstep(-e, e, k));
+    }
+    if (kind < 13.5) { // gold lines on card
+      vec3 gold = vec3(.66, .49, .22) * (.85 + .3 * grid(q / U * 26.)); float l1 = abs(d - .018 * U) - .0032 * U, l2 = abs(d - .029 * U) - .0012 * U; r = mix(gold, r, smoothstep(-e, e, min(l1, l2))); float c0 = box(q - outer * .5, outer * .5, .035 * U); r = mix(gold * 1.05, r, smoothstep(-e, e, -c0 - .008 * U)); r = lettered(r, q); return mix(r, back, smoothstep(-e, e, c0));
+    }
+    if (kind < 14.5) { // torn: the surface ends first, and the white fibres underneath go on a little
+      float n = (grid(q / U * 9.) - .5) * .5 + (grid(q / U * 27. + 7.) - .5) * .3 + (grid(q / U * 90. + 3.) - .5) * .14, amp = (.03 + .07 * frSoft) * U, top = o + amp * .75 + n * amp * 1.5, low = top - (.006 + .03 * grid(q / U * 13. + 60.)) * U * (.6 + frSoft);
+      r = mix(r, mix(vec3(1.), base, .25) * (.94 + .08 * grid(q / U * 160.)), smoothstep(-e, .004 * U + e, top)); r *= 1. - .16 * exp(-max(top, 0.) / (.003 * U)) * step(0., top); return mix(r, back, smoothstep(-e, .003 * U + e, low));
+    }
+    if (kind < 15.5) { // a bordered print held by two bits of tape
+      float pr = box(m, b + .045 * U, .004 * U), sh = box(m - vec2(.006, .014) * U, b + .045 * U, 0.); vec3 page = t * (1. - .42 * (1. - smoothstep(-.01 * U, .04 * U, sh))); r = mix(mix(c, vec3(.965, .96, .945) * (.985 + .03 * tooth), smoothstep(-e, e, d)), page, smoothstep(-e, e, pr));
+      for (int i = 0; i < 2; i++) { vec2 v = (m - (b + .045 * U) * (i == 0 ? vec2(-1., -1.) : vec2(1., 1.))) / U; float w = i == 0 ? -.72 : -.86; v = mat2(cos(w), -sin(w), sin(w), cos(w)) * v; vec2 q2 = abs(v) - vec2(.125 + .004 * (abs(fract(v.y * 90.) - .5) * 2.), .036); float k = max(q2.x, q2.y) * U; vec3 tape = mix(r, vec3(.9, .84, .66), .62) * (.94 + .1 * grid(v * vec2(18., 140.))); r *= 1. - .14 * (1. - smoothstep(0., .012 * U, k)) * step(0., k); r = mix(tape, r, smoothstep(-e, e, k)); }
+      return r;
+    }
+    if (kind < 16.5) { // off the wall: a thin edge and a long soft shadow
+      vec3 wall = base * (.97 + .05 * grid(q / U * 3.) + .02 * tooth); wall *= 1.03 - .13 * (q.y / outer.y); float s1 = box(m - vec2(.03, .055) * U, b, 0.), s2 = box(m - vec2(.006, .012) * U, b, 0.); wall *= 1. - .5 * (1. - smoothstep(-.03 * U, .085 * U, s1)); wall *= 1. - .45 * (1. - smoothstep(0., .022 * U, s2)); return mix(c, wall, smoothstep(-e, e, d));
+    }
+    if (kind < 17.5) { // iron plate
+      float pour = d + (fuzz * 1.6 + (grid(q / U * 5. + 11.) - .5) * .05) * U * frSoft; vec3 iron = mix(vec3(.07, .06, .055), vec3(.23, .17, .12), smoothstep(.45, .9, grid(q / U * 11.)) * .55 + .12 * grid(q / U * 60.)); float cut = max(o, z.x + z.y + .07 * U); iron = mix(iron, vec3(.42, .3, .2), .5 * smoothstep(-.012 * U, 0., cut) * grid(q / U * 40.));
+      c = mix(c, iron, .55 * smoothstep(-.09 * U, .01 * U, pour)); r = mix(c, iron, smoothstep(-.008 * U - e, .004 * U + e, pour)); return mix(r, back, smoothstep(-e, e, cut));
+    }
+    float neg = box(m, b + .02 * U, .004 * U); r = mix(mix(c, vec3(.03), smoothstep(-e, e, d + fuzz * U * frSoft * .4)), t, smoothstep(-e, e, neg)); r = mix(r, lettered(t, q), smoothstep(-e, e, neg)); // ringed in wax pencil
+    vec2 wob = vec2(grid(vec2(m.y / U * 2.2, 3.)) - .5, grid(vec2(m.x / U * 2.2, 8.)) - .5) * .035 * U; float ring = abs(box(m + wob, b + .036 * U, .05 * U)) - (.0075 + .004 * grid(q / U * 6.)) * U, wax = smoothstep(.12, .42, grid(q / U * vec2(95., 95.)) + .25 * grid(q / U * 40.));
+    return mix(vec3(.82, .11, .09), r, 1. - (1. - smoothstep(-e, .003 * U + e, ring)) * (.5 + .42 * wax));
+  }
   float bevel = (kind < 6.5 ? .014 : .02) * U, shade = 1. - .5 * (1. - smoothstep(0., .045 * U, -box(m - vec2(.012, .016) * U, b, radius * U))) * smoothstep(-e, -e - .001 * U, d); c *= mix(1., shade, .8); vec2 a = abs(m) - b; bool dark = a.x > a.y ? m.x < 0. : m.y < 0.; // the opening is cut at an angle, so it catches light
   vec3 cut = (kind < 6.5 ? vec3(.97) : base) * (dark ? .78 : 1.02); vec3 r = mix(cut, t, smoothstep(bevel - e, bevel + e, d));
+  if (kind < 6.5 && gate > .5) { float w = .05 * U; vec3 inner = mix(cut, luma(base) > .3 ? vec3(.13, .135, .145) : vec3(.8, .78, .73), smoothstep(bevel - e, bevel + e, d)); float d2 = d - w; vec3 wide = mix(cut, t, smoothstep(bevel * 1.4 - e, bevel * 1.4 + e, d2)); inner *= 1. - .4 * (1. - smoothstep(0., .03 * U, -box(m - vec2(.008, .012) * U, b + w, 0.))); r = mix(inner, wide, smoothstep(-e, e, d2)); }
   if (kind > 6.5) { float g = abs(box(m, b + .09 * U, radius * U * 1.6)); r *= 1. - .1 * (1. - smoothstep(.004 * U, .012 * U, g)); float o = box(q - outer * .5, outer * .5 - .02 * U, .1 * U); r = mix(r, back, smoothstep(-e, e, o)); }
   return mix(c, r, smoothstep(-e, e, d));
 }

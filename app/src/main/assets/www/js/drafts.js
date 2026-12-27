@@ -1,5 +1,5 @@
 // Recent edits, kept inside the app with the browser's own database. Nothing leaves the phone.
-const KEEP = 8; let open_;
+export const KEEP = 13; let open_;
 const db = () => open_ ||= new Promise((ok, no) => { const r = indexedDB.open('beamly', 1); r.onupgradeneeded = () => r.result.createObjectStore('edits', { keyPath: 'id' }); r.onsuccess = () => ok(r.result); r.onerror = () => { open_ = null; no(r.error); }; });
 const run = async (mode, f) => { const d = await db(); return new Promise((ok, no) => { const t = d.transaction('edits', mode), r = f(t.objectStore('edits')); t.oncomplete = () => ok(r?.result); t.onerror = t.onabort = () => no(t.error); }); };
 

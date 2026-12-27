@@ -3,6 +3,7 @@ import { EFFECTS } from './effects.js';
 import { VERT, CLEAN, BASE, EFFECT, LIGHT, GLOW, BLUR, FILM, SHOW } from './shaders.js';
 import { mount, WHOLE, FRAMES } from './frames.js';
 import { print, FONTS } from './edge.js';
+import { names, words } from './names.js';
 import { ZERO, guide, curved, curveTable, filmOn, lutOn, lutKey, cube, hue3, used, MIX, GRADE } from './grade.js';
 
 const BLEND = { screen: 0, multiply: 1, normal: 2, add: 3, overlay: 4, softlight: 5 };
@@ -65,10 +66,10 @@ export class Engine {
   letters() { // whether the lettering is ready. Until it is, the phone's own letters stand in
     if (!this.fontsIn && FONTS.every(n => document.fonts.check(n))) this.fontsIn = this.fontsAsked = 1; // the first screen has usually loaded them already
     if (!this.fontsAsked) { this.fontsAsked = 1; Promise.all(FONTS.map(n => document.fonts.load(n, 'BEAMLY 012'))).catch(() => {}).then(() => { this.fontsIn = 1; this.onReady?.(); }); }
-    return this.fontsIn || '';
+    return (this.fontsIn || '') + (names.on ? 'b' : '');
   }
   edge(f) {
-    const d = FRAMES[f.frame]; if (!d?.edge) return null; this.edges ||= new Map(); const k = [f.frame, f.frText, f.frNum, this.fontsIn].join('|'), gl = this.gl; let t = this.edges.get(k);
+    let d = FRAMES[f.frame]; if (!d?.edge) return null; if (d.fit) d = { ...d, ...d.fit(this.w / this.h, f.frSize) }; this.edges ||= new Map(); const k = [f.frame, words(f, d), f.frNum, this.fontsIn, d.outer].join('|'), gl = this.gl; let t = this.edges.get(k);
     if (!t) { t = this.texture(null, true); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, print(d, f)); gl.generateMipmap(gl.TEXTURE_2D); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); } else this.edges.delete(k);
     this.edges.set(k, t); if (this.edges.size > 4) { const [q, old] = this.edges.entries().next().value; this.edges.delete(q); gl.deleteTexture(old); } return t;
   }

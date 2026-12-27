@@ -10,6 +10,7 @@ import { speed } from './speed.js';
 import { studio } from './studio.js';
 import { mount, WHOLE, OLD, FRAMES } from './frames.js';
 import { print, FONTS } from './edge.js';
+import { names, words } from './names.js';
 import { chosen, away, rows, play, morph, glide, spin, resheet } from './motion.js';
 
 const $ = i => document.getElementById(i), el = $('stage');
@@ -200,7 +201,7 @@ function panel() {
   const cats = p.querySelector('[data-k=cats]'); if (cats) panel.cats = cats.scrollLeft;
   const tabs = bar || (dock ? TABS.map(t => `<button class="t" data-tab="${t[0]}" aria-selected="${tab === t[0]}">${t[1]}</button>`).join('') : '');
   // Only what is different changes. The rest of the panel doesn't move or blink.
-  const P = $('panel'), H = $('head'), gone = $('was'), fresh = was.place && (!same || was.tool !== tool), seg = fresh && was.tool === tool && was.tab === tab && h.startsWith('<div class="seg">') && P.querySelector(':scope>.seg'), tall = p.offsetHeight;
+  const P = $('panel'), H = $('head'), gone = $('was'), fresh = was.place && (!same || was.tool !== tool), seg = fresh && was.tool === tool && was.tab === tab && h.startsWith('<div class="seg ') && P.querySelector(':scope>.seg'), tall = p.offsetHeight;
   const slide = chosen(P), moved = same && !fresh && rows(P), named = s => (s.match(/<span[^]*?<\/span>/) || [''])[0]; gone.dataset.for = was.tab || tab;
   if (fresh && was.head && named(was.head) !== named(head)) away(gone, H, null); if (fresh) { if (seg) { if (seg.nextElementSibling) away(gone, P, seg.nextElementSibling); } else away(gone, P); } if (was.bars && was.bars !== bars) away(gone, T);
   $('head').hidden = !head; T.hidden = !bars; T.className = bar ? '' : 'dock'; T.dataset.for = document.body.dataset.tab = tab;
@@ -310,8 +311,8 @@ const desk = studio({
   esc,
   // What the edge of the film says. It opens above the keyboard, and the photo changes as soon as it is closed.
   letters: d => { const f = doc.film, off = f.frPrint === 0;
-    dialog(`<h2>Edge printing</h2><label class="name">Film name<input id="fword" type="text" maxlength="28" value="${esc(f.frText)}" placeholder="${esc(d.film || 'BEAMLY 400')}" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done"></label><label class="name">Picture number<input id="fnum" type="number" inputmode="numeric" min="1" max="36" value="${f.frNum}" enterkeyhint="done"></label><div class="acts"><button data-v="off">${off ? 'Cancel' : 'Leave blank'}</button><button class="go" data-v="go">Print</button></div>`, (b, q) => {
-      const v = b.dataset.v, word = $('fword').value.trim(), num = Math.min(36, Math.max(1, Math.round(+$('fnum').value) || 12)); q.close(); if (v === 'off' && off) return; push(); Object.assign(doc.film, v === 'off' ? { frPrint: 0 } : { frPrint: 1, frText: word, frNum: num }); soft = true; panel(); draw();
+    dialog(`<h2>${d.words ? 'Words' : 'Edge printing'}</h2>${names.films.length && !d.words ? `<div class="films">${names.films.map(n => `<button data-v="film">${esc(n)}</button>`).join('')}</div>` : ''}<label class="name">${d.words ? 'Words' : 'Film name'}<input id="fword" type="text" maxlength="28" value="${esc(f.frText)}" placeholder="${esc(names.film(f.frame, d))}" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done"></label><label class="name">${f.frame === 'stamp' ? 'Price' : 'Picture number'}<input id="fnum" type="number" inputmode="numeric" min="1" max="63" value="${f.frNum}" enterkeyhint="done"></label><div class="acts"><button data-v="off">${off ? 'Cancel' : 'Leave blank'}</button><button class="go" data-v="go">Print</button></div>`, (b, q) => {
+      if (b.dataset.v === 'film') { $('fword').value = b.textContent; return; } const v = b.dataset.v, word = $('fword').value.trim(), num = Math.min(63, Math.max(1, Math.round(+$('fnum').value) || 12)); q.close(); if (v === 'off' && off) return; push(); Object.assign(doc.film, v === 'off' ? { frPrint: 0 } : { frPrint: 1, frText: word, frNum: num }); soft = true; panel(); draw();
     }, 'sheet'); $('dlg').onkeydown = e => { if (e.key === 'Enter' && e.target.matches('input')) { e.preventDefault(); e.target.blur(); } };
   },
   dropFilm: m => dialog(`<h2>Remove ${esc(m.name)}?</h2><p>This photo keeps its film.</p>` + acts(['no', 'close', 'Cancel'], ['go', 'bin', 'Remove', 'Remove']), (b, d) => { d.close(); if (b.dataset.v === 'go') { films = films.filter(q => q.id !== m.id); keep.set('films', films); panel(); } }),
@@ -533,7 +534,7 @@ function moveAim(y, u, v) {
 (async () => {
   const c = $('reel'), H = 460, k = H / 35, n = 6, step = 38, ids = ['light_volume-stage_beams', 'light_leaks-sunset', 'lens_flares-anamorphic_blue', 'bokeh-city_gold', 'stars-milky_way', 'light_leaks-rose'];
   await Promise.all(FONTS.map(f => document.fonts.load(f, 'BEAMLY 012'))).catch(() => {}); const W = n * step; c.width = Math.round(W * k); c.height = H; const g = c.getContext('2d'), pics = await Promise.all(ids.map(i => new Promise(r => { const m = new Image(); m.onload = () => r(m); m.onerror = () => r(null); m.src = `th/${i}.webp`; })));
-  g.fillStyle = '#0b0a0a'; g.fillRect(0, 0, c.width, H); const e = print({ ...FRAMES.f35, outer: [W, 35], open: [1, 5.5, 36, 24] }, { frText: '', frNum: 7 }, c.width); g.save(); g.globalCompositeOperation = 'screen'; g.drawImage(e, 0, 0, c.width, H); g.globalCompositeOperation = 'multiply'; g.fillStyle = '#ee9340'; g.fillRect(0, 0, c.width, H); g.restore(); g.fillStyle = '#0b0a0a'; g.globalCompositeOperation = 'lighten'; g.fillRect(0, 0, c.width, H); g.globalCompositeOperation = 'source-over';
+  g.fillStyle = '#0b0a0a'; g.fillRect(0, 0, c.width, H); const e = print({ ...FRAMES.f35, outer: [W, 35], open: [1, 5.5, 36, 24] }, { frText: 'BEAMLY 400', frNum: 7 }, c.width); g.save(); g.globalCompositeOperation = 'screen'; g.drawImage(e, 0, 0, c.width, H); g.globalCompositeOperation = 'multiply'; g.fillStyle = '#ee9340'; g.fillRect(0, 0, c.width, H); g.restore(); g.fillStyle = '#0b0a0a'; g.globalCompositeOperation = 'lighten'; g.fillRect(0, 0, c.width, H); g.globalCompositeOperation = 'source-over';
   pics.forEach((m, i) => { const x = (i * step + 1) * k, y = 5.5 * k, w = 36 * k, h = 24 * k; if (m) { g.imageSmoothingQuality = 'high'; g.drawImage(m, 0, m.height / 6, m.width, m.height * 2 / 3, x, y, w, h); } });
   g.globalCompositeOperation = 'destination-out'; for (let x = 1.2; x < W; x += 4.75) for (const y of [3.41, 35 - 3.41]) { g.beginPath(); g.roundRect((x) * k, (y - 1.4) * k, 1.98 * k, 2.8 * k, .5 * k); g.fill(); }
   c.classList.add('in');
@@ -546,14 +547,14 @@ const peek = v => () => { if (orig !== v && doc) { orig = v; note(v ? 'Before' :
 $('cmp').addEventListener('pointerdown', peek(true)); for (const t of ['pointerup', 'pointercancel', 'pointerleave', 'blur', 'keyup']) $('cmp').addEventListener(t, peek(false));
 $('cmp').addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') peek(true)(); }); $('cmp').addEventListener('contextmenu', e => e.preventDefault());
 $('close').onclick = leave;
-function home() { document.body.dataset.screen = 'home'; photo = doc = null; undo = []; redo = []; sel = null; dirty = false; }
+function home() { note('', 1); document.body.dataset.screen = 'home'; photo = doc = null; undo = []; redo = []; sel = null; dirty = false; }
 // Home appears at once. The edit is kept in the background, and nothing opens until that is done.
 let leaving = null;
 async function leave() {
   if (!doc || leave.on) return; leave.on = true; clearTimeout(later.t);
   try {
     if (!dirty) { home(); await recent(); return; }
-    const thumb = await picture(320).catch(() => ''); leaving = saveDraft(thumb); cards([{ id: draft, at: Date.now(), thumb }, ...(recent.list || []).filter(e => e.id !== draft)].slice(0, 8)); home(); await leaving; await recent();
+    const thumb = await picture(720).catch(() => ''); leaving = saveDraft(thumb); cards([{ id: draft, at: Date.now(), thumb }, ...(recent.list || []).filter(e => e.id !== draft)].slice(0, drafts.KEEP)); home(); await leaving; await recent();
   } finally { leave.on = false; }
 }
 
@@ -565,18 +566,23 @@ async function saveDraft(small) {
   const id = draft, src = photo, d = snap().doc, n = uid; dirty = false;
   try {
     const layers = await Promise.all(d.layers.map(async l => ({ ...l, before: null, mask: l.mask ? await drafts.file(l.mask, l.mask.c, 'image/png') : null })));
-    const file = await drafts.file(src, src, 'image/jpeg', .97), thumb = small ?? (photo === src && !$('dlg').dataset.busy ? await picture(320) : '');
+    const file = await drafts.file(src, src, 'image/jpeg', .97), thumb = small ?? (photo === src && !$('dlg').dataset.busy ? await picture(720) : '');
     await drafts.save({ id, at: Date.now(), thumb, photo: file, doc: { ...d, layers }, uid: n });
   } catch (x) { console.error(x); if (draft === id) dirty = true; if (!saveDraft.told) { saveDraft.told = true; note('This edit can’t be kept for later. Your phone may be low on storage.', 4000); } }
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) saveDraft(); });
 async function recent() { let l = []; try { l = await drafts.list(); } catch (x) { console.error(x); } cards(recent.list = l); }
+const ago = t => { const d = new Date(t), n = new Date(), day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()), k = Math.round((day(n) - day(d)) / 864e5); return k < 1 ? 'Today, ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : k < 2 ? 'Yesterday' : k < 7 ? d.toLocaleDateString([], { weekday: 'long' }) : d.toLocaleDateString([], { day: 'numeric', month: 'long' }); };
+// The newest edit is large. The others lie on a light table as strips of film, three pictures to a strip.
 function cards(l) {
-  $('recent').hidden = !l.length; morph($('recent'), l.length ? `<h2>Your edits</h2><div>${l.map(e => `<div class="past"><button data-id="${e.id}" aria-label="Open edit from ${new Date(e.at).toLocaleString()}">${e.thumb ? `<img src="${e.thumb}" alt="">` : ''}</button><button class="x" data-x="${e.id}" aria-label="Remove this edit">${ic('dots')}</button></div>`).join('')}</div>` : '');
+  const pic = e => e.thumb ? `<img src="${e.thumb}" alt="">` : '', open = (e, more = '') => `<button data-id="${e.id}" aria-label="Open the edit from ${ago(e.at)}">${pic(e)}${more}</button><button class="x" data-x="${e.id}" aria-label="Remove this edit">${ic('dots')}</button>`, [first, ...rest] = l, rows = []; for (let i = 0; i < rest.length; i += 3) rows.push([0, 1, 2].map(k => rest[i + k]));
+  document.body.dataset.edits = l.length ? 'some' : 'none'; $('recent').hidden = !l.length;
+  morph($('recent'), first ? `<div class="past big">${open(first, `<span>Continue<i>${ago(first.at)}</i></span>`)}</div>` : '');
+  $('sheet').hidden = !rows.length; morph($('sheet'), rows.length ? `<h2>Contact sheet</h2><div class="lit">${rows.map((r, n) => `<div class="strip"><u>BEAMLY 400</u><u>SAFETY FILM</u>${r.map((e, k) => `<div class="past">${e ? open(e) : ''}<s>${n * 3 + k + 1}</s></div>`).join('')}</div>`).join('')}</div>` : '');
 }
-{ let t = 0; const stop = () => clearTimeout(t); $('recent').addEventListener('pointerdown', e => { const p = e.target.closest('.past'); stop(); if (p) t = setTimeout(() => { touch(1); $('recent').held = true; p.lastElementChild.click(); }, 480); }); for (const k of ['pointerup', 'pointercancel', 'pointerleave']) $('recent').addEventListener(k, stop); }
-$('recent').onclick = async e => {
-  const b = e.target.closest('button'); if (!b) return; if ($('recent').held && b.dataset.id) { $('recent').held = false; return; } $('recent').held = false; // a long press asks about removing it
+{ let t = 0; const stop = () => clearTimeout(t); $('scroll').addEventListener('pointerdown', e => { const p = e.target.closest('.past'); stop(); if (p) t = setTimeout(() => { touch(1); $('scroll').held = true; p.lastElementChild.click(); }, 480); }); for (const k of ['pointerup', 'pointercancel', 'pointerleave']) $('scroll').addEventListener(k, stop); }
+$('scroll').onclick = async e => {
+  const b = e.target.closest('button'); if (!b) return; if ($('scroll').held && b.dataset.id) { $('scroll').held = false; return; } $('scroll').held = false; // a long press asks about removing it
   await leaving; if (b.dataset.x) return dialog('<h2>Remove this edit?</h2><p>Photos already saved to your gallery stay there.</p>' + acts(['no', 'close', 'Cancel'], ['go', 'bin', 'Remove', 'Remove']), async (c, d) => { d.close(); if (c.dataset.v === 'go') { await drafts.remove(b.dataset.x); recent(); } });
   const r = recent.list.find(r => r.id === b.dataset.id); if (!r || opening.on) return; opening.on = true; opened(b);
   try {
@@ -666,7 +672,7 @@ async function open(file) {
 }
 function start(c, id = 'e' + Date.now()) {
   draft = id; preset = ''; pace = 1;
-  photo = c; doc = { adj: { ...ZERO }, film: { ...FILM0 }, look: 'Original', amount: 1, layers: [] }; undo = []; redo = []; sel = null; dirty = false; tab = 'effects'; tool = from = cat = ''; matte = {}; guess = null; spot(); panel.cats = 0; fit();
+  photo = c; doc = { adj: { ...ZERO }, film: { ...FILM0 }, look: 'Original', amount: 1, layers: [] }; undo = []; redo = []; sel = null; dirty = false; [tab, tool] = (first || 'effects').split(' '); tool ||= ''; first = ''; go.was = 'effects'; from = cat = ''; matte = {}; guess = null; spot(); panel.cats = 0; fit();
   if (!eng.setPhoto(c)) dialog('<h2>Photo didn’t draw</h2><p>Please send this to the developer:</p><small>' + esc(`${eng.info.gpu}, max ${eng.info.max}, ${eng.info.photo}. ${decoded}`) + '</small>' + OK, (b, d) => d.close());
   makeThumb(); panel.was = paint.box = turned = null; coasting = false; opened(); document.body.dataset.screen = 'edit'; panel(); draw();
   const f = frame(), m = [f.cx * f.w, f.cy * f.h]; spin(el, m, m, 0, .94, .94, 420, 0);
@@ -697,13 +703,15 @@ $('dlg').addEventListener('pointerdown', e => {
   addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
 });
 function opened(b) { document.querySelectorAll('.busy').forEach(n => n.classList.remove('busy')); b?.classList.add('busy'); const w = b?.id === 'open'; $('open').innerHTML = w ? '<i class="ring"></i>Opening…' : ic('photo') + 'Choose a photo'; }
-$('open').onclick = () => $('file').click(); $('file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) opening(f); };
+// Quick starts: choose a photo and land in that tool.
+let first = ''; $('ways').onclick = e => { const b = e.target.closest('[data-go]'); if (b) { first = b.dataset.go; $('file').click(); } };
+$('open').onclick = () => { first = ''; $('file').click(); }; $('file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) opening(f); };
 $('about').onclick = () => dialog(`<div class="bar"><button class="o" data-v="no" aria-label="Back">${ic('left')}</button>About</div><p class="lead">Beamly works entirely on your phone. No ads, no accounts, and your photos are never collected or uploaded.</p>`
-  + (update.can ? `<button class="item" data-v="check">Check for updates<i>${update.version ? 'You have ' + esc(update.version) : ''}</i></button>` : '') + '<button class="item" data-v="speed">Speed test<i>See how fast each tool runs on this phone</i></button><hr>'
-  + [['Privacy', 'Beamly opens only the photos you choose. Saved copies go to the Beamly album in your gallery, without location details. Your last 8 edits are kept inside the app until you remove them. ' + (update.can ? 'It goes online for one thing only: to ask GitHub if there is a newer version.' : 'It has no internet access.')],
-    ['Licences', 'Every effect was made for this app. The names printed on the film are Beamly’s own, and it has no link to any film or camera maker. The logo is set in Unbounded and the edge printing in Barlow Condensed and Doto, all under the SIL Open Font License. Icons are by Lucide. Behind person uses the MODNet and NanoDet models (Apache 2.0) and ONNX Runtime (MIT).'],
+  + (update.can ? `<button class="item" data-v="check">Check for updates<i>${update.version ? 'You have ' + esc(update.version) : ''}</i></button>` : '') + (names.can ? `<button class="item flip" role="switch" aria-checked="${names.on}" data-v="names"><span>Real camera and film names<i>Such as Hasselblad, IMAX and Kodak. Off shows Beamly’s own names.</i></span><b></b></button>` : '') + '<button class="item" data-v="speed">Speed test<i>See how fast each tool runs on this phone</i></button><hr>'
+  + [['Privacy', 'Beamly opens only the photos you choose. Saved copies go to the Beamly album in your gallery, without location details. Your last ' + drafts.KEEP + ' edits are kept inside the app until you remove them. ' + (update.can ? 'It goes online for one thing only: to ask GitHub if there is a newer version.' : 'It has no internet access.')],
+    ['Licences', 'Every effect was made for this app. ' + (names.can ? 'Camera and film names describe what a frame looks like. They are trademarks of their owners, who have no link to Beamly.' : 'The names printed on the film are Beamly’s own, and it has no link to any film or camera maker.') + ' The logo is set in Unbounded and the edge printing in Barlow Condensed and Doto, all under the SIL Open Font License. Icons are by Lucide. Behind person uses the MODNet and NanoDet models (Apache 2.0) and ONNX Runtime (MIT).'],
     ['Technical details', esc(`${update.version ? 'Version ' + update.version + '. ' : ''}Graphics: ${eng?.info.gpu || 'none'}. Last photo: ${eng?.info.photo || 'none'}. ${decoded}`)]].map(([t, p]) => `<details><summary class="item">${t}</summary><p>${p}</p></details>`).join(''), async (b, d) => {
-  if (b.dataset.v === 'speed') return speedTest(); if (b.dataset.v !== 'check') return d.close(); if (b.disabled) return; b = b.querySelector('i'); const row = b.parentNode;
+  if (b.dataset.v === 'names') { names.on = !names.on; b.setAttribute('aria-checked', names.on); touch(0); return; } if (b.dataset.v === 'speed') return speedTest(); if (b.dataset.v !== 'check') return d.close(); if (b.disabled) return; b = b.querySelector('i'); const row = b.parentNode;
   row.disabled = true; b.textContent = 'Checking…'; let t = 'You have the newest version';
   try { if (await look()) { if (b.isConnected) offer(); return; } } catch (x) { console.error(x); t = 'Couldn’t check. Are you online?'; }
   b.textContent = t; row.disabled = false;

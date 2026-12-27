@@ -23,11 +23,11 @@ FULL CONTROL
 • Erase an effect from faces or anywhere else
 • Adjust: tone, curves, white balance, colour mixer, colour grading, detail, noise, dehaze, vignette and grain
 • Film: 19 stocks, 6 prints, halation, bloom, grain and damage
-• 49 frames: 35 mm, roll film, sheet film, cinema film, instant prints and paper borders, with real edge printing you can rewrite. Move the picture inside them
+• 70 frames: 35 mm, roll film, sheet film, cinema film, instant prints and paper borders, with real edge printing you can rewrite. Move the picture inside them
 • Looks, crop, rotate and flip
 • Behind person: let rain, fog and light pass behind people
 • Undo and redo
-• Your last 8 edits are kept, so you can carry on later
+• Your last 13 edits are kept, so you can carry on later
 • Favourites and your own presets
 
 SHARP RESULTS

@@ -2,6 +2,7 @@
 import * as G from './grade.js';
 import { hue3 } from './grade.js';
 import { FRAMES, GROUPS, tonesOf, mount } from './frames.js';
+import { names, words } from './names.js';
 import { morph } from './motion.js';
 export const SECTIONS = {
   adjust: [['tone', 'Tone'], ['balance', 'Balance'], ['colour', 'Colour'], ['finish', 'Finish']],
@@ -97,9 +98,9 @@ export function studio(x) { // x: what the app lends this file
     grain: () => list(box('Film size', chips('gg', 'gauge', [[0, '8 mm'], [1, '16 mm'], [2, '35 mm'], [3, '65 mm']], x.doc.film.gauge)) + box('', line('film', 'fg', { name: 'Amount' })) + box('Look', FINER.fg.map(q => line('film', q)).join(''), x.doc.film.fg ? '' : 'idle')),
     damage: () => { const f = x.doc.film; return list(box('Marks', line('film', 'dust') + line('film', 'hairs') + line('film', 'scratch')) + box('', line('film', 'dmgSize', { name: 'Mark size' }), f.dust || f.hairs || f.scratch ? '' : 'idle') + `<button class="wide" data-a="shuffle" data-v="">${x.ic('shuffle')}Shuffle the marks</button>`); },
     frame: () => {
-      const f = x.doc.film, d = FRAMES[f.frame], T = tonesOf(f.frame), rough = d && ![5, 6, 7, 9].includes(d.kind) && !(d.kind === 2 && !d.r);
-      return list(x.row('frames', x.card('frame', '', 'None', !f.frame, `${bare}${x.thumb}" alt="">`, '', '') + Object.entries(FRAMES).filter(([, d]) => d.g === s.page).map(([k, d]) => x.card('frame', k, d.n, f.frame === k, pic('frame', k), '', '')).join(''))
-        + (d?.say && d.g === s.page ? `<p class="say">${d.say}</p>` : '') + (d?.edge ? box('Edge printing', `<button class="set" data-a="letters" data-v=""><span>${x.esc(f.frPrint === 0 ? 'None' : f.frText || d.film || 'BEAMLY 400')}</span><i>${f.frPrint === 0 ? '' : 'No. ' + f.frNum}</i>${x.ic('right')}</button>`) : '') + (d ? box('Picture in the frame', '<p>Drag the photo to move it. Pinch to resize it.</p>' + line('film', 'frZoom')) + box('Frame', swatches('frtone', T, d.dark && !f.frTone ? 3 : f.frTone) + (d.fit ? line('film', 'frSize') : '') + (rough ? line('film', 'frSoft') : '') + (d.fit || d.up ? '' : `<button class="wide in" data-a="frturn" data-v="">${x.ic('angle')}Turn the frame</button>`)) : ''));
+      const f = x.doc.film, d = FRAMES[f.frame], T = tonesOf(f.frame), rough = d && ![5, 6, 7, 9, 11, 12, 13, 15, 16].includes(d.kind) && !(d.kind === 2 && !d.r);
+      return list(x.row('frames', x.card('frame', '', 'None', !f.frame, `${bare}${x.thumb}" alt="">`, '', '') + Object.entries(FRAMES).filter(([, d]) => d.g === s.page).map(([k, d]) => x.card('frame', k, names.frame(k, d), f.frame === k, pic('frame', k), '', '')).join(''))
+        + (d?.say && d.g === s.page ? `<p class="say">${d.say}</p>` : '') + (d?.edge ? box(d.words ? 'Words' : 'Edge printing', `<button class="set" data-a="letters" data-v=""><span>${x.esc(f.frPrint === 0 ? 'None' : words(f, d))}</span><i>${f.frPrint === 0 ? '' : 'No. ' + f.frNum}</i>${x.ic('right')}</button>`) : '') + (d ? box('Picture in the frame', '<p>Drag the photo to move it. Pinch to resize it.</p>' + line('film', 'frZoom')) + box('Frame', swatches('frtone', T, d.dark && !f.frTone ? 3 : f.frTone) + (d.fit ? line('film', 'frSize') : '') + (rough ? line('film', 'frSoft') : '') + (d.fit || d.up ? '' : `<button class="wide in" data-a="frturn" data-v="">${x.ic('angle')}Turn the frame</button>`)) : ''));
     },
   };
   // Small pictures of the photo on each film and in each frame, made one at a time while the phone is idle.
@@ -129,7 +130,7 @@ export function studio(x) { // x: what the app lends this file
       const extra = (A && (tool === 'tone' && !s.page || tool === 'balance') ? x.btn('auto', tool, 'Auto') : '') + (s.page === 'mixer' ? x.ico('aim', '', 'pick', 'Pick a colour from the photo', s.pick === 'mixer') : '') + (s.page === 'curve' && s.pt > 0 && s.pt < pts().length - 1 ? x.ico('unpoint', '', 'bin', 'Remove this point') : '')
         + (G.used(o, zero, parts[tool]) ? x.ico('reset', tool, 'reset', 'Reset ' + name) : '') + (!A && G.filmOn({ ...o, frame: '' }) ? `<button class="t keepit" data-a="keepfilm" data-v="">${x.ic('mark')}Keep</button>` : '');
       const head = x.ico('back', '', 'left', 'Back') + `<span class="ttl"><i>${A ? 'Adjust' : 'Film'}</i>${name}</span>` + extra;
-      const seg = PAGES[tool] ? `<div class="seg">${PAGES[tool].map(([v, n]) => `<button data-a="page" data-v="${v}" aria-pressed="${s.page === v}">${n}</button>`).join('')}</div>` : '';
+      const seg = PAGES[tool] ? `<div class="seg n${PAGES[tool].length}">${PAGES[tool].map(([v, n]) => `<button data-a="page" data-v="${v}" aria-pressed="${s.page === v}">${tool === 'frame' ? names.group(v, n) : n}</button>`).join('')}</div>` : '';
       if (!A && ['stock', 'print', 'frame'].includes(tool)) thumbs(tool);
       return { tool, head, h: seg + (A ? adjust : film)[tool](), bar: x.row('tools', SECTIONS[tab].map(([k, n]) => x.btn('tool', k, n, k === tool, G.used(o, zero, parts[k]) ? 'on' : '')).join('')), order: SECTIONS[tab].findIndex(q => q[0] === tool) * 10 + Math.max(0, PAGES[tool]?.findIndex(p => p[0] === s.page) ?? 0) };
     },

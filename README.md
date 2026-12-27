@@ -11,9 +11,9 @@ An Android photo editor that adds light, weather and atmosphere. It works offlin
 - Up to 8 layers, each with strength, size, rotation, colour, blur, blend mode and an eraser
 - 11 looks, 11 adjustments, crop, rotate, flip, undo and redo
 - Behind person: effects can pass behind people, found on the phone itself without internet
-- Edits are kept as you go (last 8), with favourites and your own presets
+- Edits are kept as you go (last 13), with favourites and your own presets
 - Adjust: tone, curves, white balance, colour mixer, colour grading, detail, noise, dehaze, vignette and grain
-- Film: stocks, prints, developing, halation, bloom, grain, damage, 49 frames with edge printing, your own films and LUT export
+- Film: stocks, prints, developing, halation, bloom, grain, damage, 70 frames with edge printing, your own films and LUT export
 - Saves JPG, PNG or WebP at the size and quality you choose, up to 4096 pixels on the long side
 
 ## Get the app from GitHub
@@ -48,3 +48,12 @@ To try the editor in a desktop browser, run `python3 -m http.server` inside `app
 ## Rights
 
 The Beamly code, effects and logo belong to the owner of this repository. No open-source licence is granted. The Unbounded, Barlow Condensed and Doto fonts use the SIL Open Font License; the licence texts are in `app/src/main/assets/www/fonts`.
+
+## Camera and film names
+
+The APK from GitHub shows real names, such as Hasselblad 6 × 6 or IMAX 15/70. The Play Store build shows Beamly's own plain names, and does not contain the real ones at all.
+
+- In the app: About → Real camera and film names turns them off and on. Film → Frame → Edge printing changes the words on one photo.
+- In the code: edit `app/src/debug/assets/www/js/brands.js`. Each line is a frame, its name, and what is printed on its edge. Delete the file to build without real names.
+
+These names describe what a frame looks like. They are trademarks of their owners, who have no link to Beamly.

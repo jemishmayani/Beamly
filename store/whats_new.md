@@ -1,6 +1,7 @@
-- 21 new frames, from pocket cameras to giant screen cinema film
-- Real edge printing: film names, frame numbers, bar codes and sound tracks
-- Write your own words and picture number on the edge of the film
-- Frames are now sorted into Small, Large, Cinema, Instant and Paper
-- A calmer look with neutral greys, and a new first screen
-- Your edits keep their own shape on the home screen
+- New home screen: your latest edit up front, and the others as a contact sheet on a light table
+- Quick starts: go straight to Light, Film, Frame or Adjust
+- 10 IMAX and giant screen film frames, from 15/70 prints to the dome
+- 11 more paper frames: torn paper, photo corners, tape, a stamp, a studio card and others
+- Real camera and film names, which you can turn off in About
+- Pick a famous film name for the edge printing, or write your own
+- Your last 13 edits are kept, up from 8
