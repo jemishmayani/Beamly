@@ -13,7 +13,7 @@ An Android photo editor that adds light, weather and atmosphere. It works offlin
 - Behind person: effects can pass behind people, found on the phone itself without internet
 - Edits are kept as you go (last 8), with favourites and your own presets
 - Adjust: tone, curves, white balance, colour mixer, colour grading, detail, noise, dehaze, vignette and grain
-- Film: stocks, prints, developing, halation, bloom, grain, damage, 28 frames, your own films and LUT export
+- Film: stocks, prints, developing, halation, bloom, grain, damage, 49 frames with edge printing, your own films and LUT export
 - Saves JPG, PNG or WebP at the size and quality you choose, up to 4096 pixels on the long side
 
 ## Get the app from GitHub
@@ -47,4 +47,4 @@ To try the editor in a desktop browser, run `python3 -m http.server` inside `app
 
 ## Rights
 
-The Beamly code, effects and logo belong to the owner of this repository. No open-source licence is granted. The Unbounded font uses the SIL Open Font License; the licence texts are in `app/src/main/assets/www/fonts`.
+The Beamly code, effects and logo belong to the owner of this repository. No open-source licence is granted. The Unbounded, Barlow Condensed and Doto fonts use the SIL Open Font License; the licence texts are in `app/src/main/assets/www/fonts`.

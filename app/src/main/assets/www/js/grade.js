@@ -37,8 +37,8 @@ export const FILM = {
   frame: [['frZoom', 'Picture size', 1, 4, 1], ['frSize', 'Border', 0, 1, .4], ['frSoft', 'Rough edge', 0, 1, .25]],
 };
 export const FILMS = Object.values(FILM).flat().map(c => [key(c), ...c.slice(1)]);
-export const FILM0 = { ...Object.fromEntries(FILMS.map(c => [c[0], c[4]])), stock: '', print: '', gauge: 2, frame: '', frTone: 0, frTurn: 0, frX: 0, frY: 0, seed: 1 };
-export const FPARTS = { stock: ['stock', 'amount', 'push'], print: ['print', ...FILM.print.map(key)], grain: [...FILM.grain.map(key), 'gauge'], damage: [...FILM.damage.map(key), 'seed'], frame: ['frame', 'frTone', 'frTurn', 'frX', 'frY', ...FILM.frame.map(key)], develop: FILM.develop.map(key), halation: FILM.halation.map(key), bloom: FILM.bloom.map(key) };
+export const FILM0 = { ...Object.fromEntries(FILMS.map(c => [c[0], c[4]])), stock: '', print: '', gauge: 2, frame: '', frText: '', frNum: 12, frPrint: 1, frTone: 0, frTurn: 0, frX: 0, frY: 0, seed: 1 };
+export const FPARTS = { stock: ['stock', 'amount', 'push'], print: ['print', ...FILM.print.map(key)], grain: [...FILM.grain.map(key), 'gauge'], damage: [...FILM.damage.map(key), 'seed'], frame: ['frame', 'frText', 'frNum', 'frPrint', 'frTone', 'frTurn', 'frX', 'frY', ...FILM.frame.map(key)], develop: FILM.develop.map(key), halation: FILM.halation.map(key), bloom: FILM.bloom.map(key) };
 const LUTKEYS = ['stock', 'amount', 'push', ...FILM.develop.map(key), 'print', ...FILM.print.map(key)];
 export const lutOn = f => !!f && (!!f.stock || !!f.print || used(f, FILM0, LUTKEYS.filter(k => !['stock', 'print', 'amount', 'toneHue', 'compRange', 'compWhite', 'compCol'].includes(k))));
 export const lutKey = f => LUTKEYS.map(k => f[k]).join();

@@ -1,6 +1,6 @@
-- One shape for every button, and one soft corner for every picture
-- The highlight now slides from your old choice to the new one, everywhere
-- Changing a tool or a page no longer makes the panel blink or jump
-- Frames fade in around your photo instead of popping in
-- Finer settings open and close smoothly
-- Back from Frame now goes straight out
+- 21 new frames, from pocket cameras to giant screen cinema film
+- Real edge printing: film names, frame numbers, bar codes and sound tracks
+- Write your own words and picture number on the edge of the film
+- Frames are now sorted into Small, Large, Cinema, Instant and Paper
+- A calmer look with neutral greys, and a new first screen
+- Your edits keep their own shape on the home screen

@@ -9,6 +9,7 @@ export const SECTIONS = {
 };
 // Three levels, each with its own look: sections along the bottom, pages in a switch at the top, and cards that hold sliders.
 // A slider with finer settings has an arrow. They open inside its card, on a darker ground.
+const setup = d => ({ frTone: d?.tone || 0, frSoft: d?.soft ?? .25 }); // how a frame starts out
 const PAGES = { tone: [['', 'Basic'], ['curve', 'Curve']], colour: [['', 'Basic'], ['mixer', 'Mixer'], ['grading', 'Grading']], frame: GROUPS };
 const LAYOUT = {
   tone: [['', 'exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks']], balance: [['White balance', 'warmth', 'tint']], colour: [['Strength', 'vibrance', 'saturation']],
@@ -21,7 +22,7 @@ const css = h => `rgb(${hue3(h).map(v => Math.round(v * 215 + 25)).join()})`, gr
 const DEF = Object.fromEntries([...G.ADJ, ...G.FILMS].map(c => [c[0], c]));
 
 export function studio(x) { // x: what the app lends this file
-  const last = { adjust: 'tone', film: 'stock' }, s = { page: '', chan: 'cA', band: 0, zone: 's', pick: '', open: '', pt: -1, group: 'film' }; let hist = null, tap = ['', 0], drag = null;
+  const last = { adjust: 'tone', film: 'stock' }, s = { page: '', chan: 'cA', band: 0, zone: 's', pick: '', open: '', pt: -1, group: 'small' }; let hist = null, tap = ['', 0], drag = null;
   const lane = { warmth: grad('#4f8dff', '#8a8f94', '#ffb33d'), tint: grad('#45c26b', '#8a8f94', '#d95fd0'), saturation: grad('#7b7f84', '#8a7a70', '#ff5a4d'), vibrance: grad('#7b7f84', '#7a8a84', '#4dc3ff'), cyan: grad('#3fd0e0', '#8a8f94', '#f2564a'), magenta: grad('#dd5fd2', '#8a8f94', '#4cc96d'), yellow: grad('#f0d33c', '#8a8f94', '#4d7dff'), bloomWarm: grad('#4f8dff', '#8a8f94', '#ffb33d'), toneHue: grad(...[0, 1, 2, 3, 4, 5, 6].map(i => css(i / 6))), halHue: grad(css(0), css(.085), css(.17)) };
   const val = (a, k) => x.doc[a][k] ?? DEF[k][4];
   const line = (a, k, { name = DEF[k][1], more = false, g = lane[k] } = {}) => {
@@ -98,14 +99,14 @@ export function studio(x) { // x: what the app lends this file
     frame: () => {
       const f = x.doc.film, d = FRAMES[f.frame], T = tonesOf(f.frame), rough = d && ![5, 6, 7, 9].includes(d.kind) && !(d.kind === 2 && !d.r);
       return list(x.row('frames', x.card('frame', '', 'None', !f.frame, `${bare}${x.thumb}" alt="">`, '', '') + Object.entries(FRAMES).filter(([, d]) => d.g === s.page).map(([k, d]) => x.card('frame', k, d.n, f.frame === k, pic('frame', k), '', '')).join(''))
-        + (d ? box('Picture in the frame', '<p>Drag the photo to move it. Pinch to resize it.</p>' + line('film', 'frZoom')) + box('Frame', swatches('frtone', T, d.dark && !f.frTone ? 3 : f.frTone) + (d.fit ? line('film', 'frSize') : '') + (rough ? line('film', 'frSoft') : '') + (d.fit || d.up ? '' : `<button class="wide in" data-a="frturn" data-v="">${x.ic('angle')}Turn the frame</button>`)) : ''));
+        + (d?.say && d.g === s.page ? `<p class="say">${d.say}</p>` : '') + (d?.edge ? box('Edge printing', `<button class="set" data-a="letters" data-v=""><span>${x.esc(f.frPrint === 0 ? 'None' : f.frText || d.film || 'BEAMLY 400')}</span><i>${f.frPrint === 0 ? '' : 'No. ' + f.frNum}</i>${x.ic('right')}</button>`) : '') + (d ? box('Picture in the frame', '<p>Drag the photo to move it. Pinch to resize it.</p>' + line('film', 'frZoom')) + box('Frame', swatches('frtone', T, d.dark && !f.frTone ? 3 : f.frTone) + (d.fit ? line('film', 'frSize') : '') + (rough ? line('film', 'frSoft') : '') + (d.fit || d.up ? '' : `<button class="wide in" data-a="frturn" data-v="">${x.ic('angle')}Turn the frame</button>`)) : ''));
     },
   };
   // Small pictures of the photo on each film and in each frame, made one at a time while the phone is idle.
   let made = new Map(), madeOf = null, making = 0;
   function thumbs(kind) {
     if (madeOf !== x.photo) { made = new Map(); madeOf = x.photo; } const of = x.photo, mine = ++making, put = (k, u) => { made.set(k, u); const im = x.$('panel').querySelector(`[data-f="${k}"]`); if (im) im.src = u; };
-    const todo = (kind === 'frame' ? Object.keys(FRAMES).filter(k => FRAMES[k].g === s.page).map(k => ['frame:' + k, { ...G.FILM0, frame: k }])
+    const todo = (kind === 'frame' ? Object.keys(FRAMES).filter(k => FRAMES[k].g === s.page).map(k => ['frame:' + k, { ...G.FILM0, frame: k, ...setup(FRAMES[k]) }])
       : [...(kind === 'stock' ? x.films.map(m => ['mine:' + m.id, { ...G.FILM0, ...m.film }]) : []), ...Object.keys(kind === 'stock' ? G.STOCKS : G.PRINTS).map(k => [kind + ':' + k, { ...G.FILM0, [kind]: k }])]).filter(([k]) => !made.has(k)); if (!todo.length) return;
     const N = 96, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(x.tiny, 0, 0, N, N); const src = g.getImageData(0, 0, N, N);
     const next = async () => {
@@ -149,7 +150,7 @@ export function studio(x) { // x: what the app lends this file
         if (v === 'tone') Object.assign(x.doc.adj, G.auto(d)); else { let s = [0, 0, 0], n = 0; for (let i = 0; i < d.length; i += 4) { const hi = Math.max(d[i], d[i + 1], d[i + 2]), lo = Math.min(d[i], d[i + 1], d[i + 2]), w = hi > 245 || hi < 20 ? 0 : 1 - (hi - lo) / hi; const k = w * w; n += k; for (let j = 0; j < 3; j++) s[j] += d[i + j] * k; } const q = G.neutral(s.map(v => v / Math.max(n, 1) / 255)); x.doc.adj.warmth = Math.round(q.warmth * 60) / 100; x.doc.adj.tint = Math.round(q.tint * 60) / 100; } },
       white: v => { if (v === 'pick') { s.pick = s.pick ? '' : 'white'; if (s.pick) x.note('Tap something in the photo that should be grey or white', 4000); return; } x.push(); [x.doc.adj.warmth, x.doc.adj.tint] = WB[v] || [0, 0]; },
       reset: v => { x.push(); const A = x.tab === 'adjust'; sub(A ? x.doc.adj : x.doc.film, A ? G.ZERO : G.FILM0, (A ? G.PARTS : G.FPARTS)[v]); x.note(SECTIONS[x.tab].find(q => q[0] === v)[1] + ' reset', 1400); },
-      stock: v => { x.push(); x.doc.film.stock = v; }, print: v => { x.push(); x.doc.film.print = v; }, gauge: v => { x.push(); x.doc.film.gauge = +v; if (!x.doc.film.fg) x.doc.film.fg = .4; }, frame: v => { x.push(); const f = x.doc.film, was = FRAMES[f.frame]?.g; f.frame = v; f.frTurn = 0; if (was !== FRAMES[v]?.g) f.frTone = 0; },
+      stock: v => { x.push(); x.doc.film.stock = v; }, print: v => { x.push(); x.doc.film.print = v; }, gauge: v => { x.push(); x.doc.film.gauge = +v; if (!x.doc.film.fg) x.doc.film.fg = .4; }, frame: v => { x.push(); const f = x.doc.film, was = FRAMES[f.frame]?.g; f.frame = v; f.frTurn = 0; Object.assign(f, setup(FRAMES[v])); }, letters: () => x.letters(FRAMES[x.doc.film.frame]),
       frtone: v => { x.push(); x.doc.film.frTone = +v; }, frturn: () => { x.push(); x.doc.film.frTurn = x.doc.film.frTurn ? 0 : 1; },
       shuffle: () => { x.push(); const f = x.doc.film; const was = f.seed; do f.seed = 1 + Math.floor(Math.random() * 900); while (f.seed === was); if (!f.dust && !f.hairs && !f.scratch) f.dust = .4; },
       keepfilm: () => x.keepFilm(Object.fromEntries(Object.entries(x.doc.film).filter(([k]) => !own(k))), G.lutOn(x.doc.film) && (name => G.cubeFile(x.doc.film, name))),

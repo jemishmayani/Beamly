@@ -8,7 +8,8 @@ import * as update from './update.js';
 import { ADJ, ZERO, FILM0, used, filmOn } from './grade.js';
 import { speed } from './speed.js';
 import { studio } from './studio.js';
-import { mount, WHOLE, OLD } from './frames.js';
+import { mount, WHOLE, OLD, FRAMES } from './frames.js';
+import { print, FONTS } from './edge.js';
 import { chosen, away, rows, play, morph, glide, spin, resheet } from './motion.js';
 
 const $ = i => document.getElementById(i), el = $('stage');
@@ -306,6 +307,13 @@ const desk = studio({
       if (v === 'lut') try { await device.save(new Blob([lut(name)], { type: 'application/octet-stream' }), `${name.replace(/[^\p{L}\p{N} _-]/gu, '').trim() || 'Beamly'} ${stamp()}.cube`, 'application/octet-stream'); note('LUT saved to your Downloads folder', 2600); } catch (x) { console.error(x); note('Couldn’t save the LUT. Your phone may be out of storage.', 3600); }
     }, 'sheet'); $('dlg').onkeydown = e => { if (e.key === 'Enter' && e.target.id === 'fname') { e.preventDefault(); e.target.blur(); } };
   },
+  esc,
+  // What the edge of the film says. It opens above the keyboard, and the photo changes as soon as it is closed.
+  letters: d => { const f = doc.film, off = f.frPrint === 0;
+    dialog(`<h2>Edge printing</h2><label class="name">Film name<input id="fword" type="text" maxlength="28" value="${esc(f.frText)}" placeholder="${esc(d.film || 'BEAMLY 400')}" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done"></label><label class="name">Picture number<input id="fnum" type="number" inputmode="numeric" min="1" max="36" value="${f.frNum}" enterkeyhint="done"></label><div class="acts"><button data-v="off">${off ? 'Cancel' : 'Leave blank'}</button><button class="go" data-v="go">Print</button></div>`, (b, q) => {
+      const v = b.dataset.v, word = $('fword').value.trim(), num = Math.min(36, Math.max(1, Math.round(+$('fnum').value) || 12)); q.close(); if (v === 'off' && off) return; push(); Object.assign(doc.film, v === 'off' ? { frPrint: 0 } : { frPrint: 1, frText: word, frNum: num }); soft = true; panel(); draw();
+    }, 'sheet'); $('dlg').onkeydown = e => { if (e.key === 'Enter' && e.target.matches('input')) { e.preventDefault(); e.target.blur(); } };
+  },
   dropFilm: m => dialog(`<h2>Remove ${esc(m.name)}?</h2><p>This photo keeps its film.</p>` + acts(['no', 'close', 'Cancel'], ['go', 'bin', 'Remove', 'Remove']), (b, d) => { d.close(); if (b.dataset.v === 'go') { films = films.filter(q => q.id !== m.id); keep.set('films', films); panel(); } }),
 });
 Object.assign(ACT, desk.act);
@@ -521,6 +529,15 @@ function moveAim(y, u, v) {
 }
 
 // ---------- top bar ----------
+// The first screen is a strip of film on a light table, lying at the angle of the logo. The app prints it itself.
+(async () => {
+  const c = $('reel'), H = 460, k = H / 35, n = 6, step = 38, ids = ['light_volume-stage_beams', 'light_leaks-sunset', 'lens_flares-anamorphic_blue', 'bokeh-city_gold', 'stars-milky_way', 'light_leaks-rose'];
+  await Promise.all(FONTS.map(f => document.fonts.load(f, 'BEAMLY 012'))).catch(() => {}); const W = n * step; c.width = Math.round(W * k); c.height = H; const g = c.getContext('2d'), pics = await Promise.all(ids.map(i => new Promise(r => { const m = new Image(); m.onload = () => r(m); m.onerror = () => r(null); m.src = `th/${i}.webp`; })));
+  g.fillStyle = '#0b0a0a'; g.fillRect(0, 0, c.width, H); const e = print({ ...FRAMES.f35, outer: [W, 35], open: [1, 5.5, 36, 24] }, { frText: '', frNum: 7 }, c.width); g.save(); g.globalCompositeOperation = 'screen'; g.drawImage(e, 0, 0, c.width, H); g.globalCompositeOperation = 'multiply'; g.fillStyle = '#ee9340'; g.fillRect(0, 0, c.width, H); g.restore(); g.fillStyle = '#0b0a0a'; g.globalCompositeOperation = 'lighten'; g.fillRect(0, 0, c.width, H); g.globalCompositeOperation = 'source-over';
+  pics.forEach((m, i) => { const x = (i * step + 1) * k, y = 5.5 * k, w = 36 * k, h = 24 * k; if (m) { g.imageSmoothingQuality = 'high'; g.drawImage(m, 0, m.height / 6, m.width, m.height * 2 / 3, x, y, w, h); } });
+  g.globalCompositeOperation = 'destination-out'; for (let x = 1.2; x < W; x += 4.75) for (const y of [3.41, 35 - 3.41]) { g.beginPath(); g.roundRect((x) * k, (y - 1.4) * k, 1.98 * k, 2.8 * k, .5 * k); g.fill(); }
+  c.classList.add('in');
+})();
 $('cropper').innerHTML = ic('crop'); $('save').textContent = 'Save'; for (const i of ['close', 'undo', 'redo', 'cmp']) $(i).innerHTML = ic(i); $('about').innerHTML = ic('info'); $('aim').innerHTML = ic('angle'); $('zoom').children[0].innerHTML = ic('minus'); $('zoom').children[2].innerHTML = ic('plus'); $('open').innerHTML = ic('photo') + 'Choose a photo';
 const acts = (...b) => `<div class="acts">${b.map(([v, icon, label, go]) => `<button class="${go ? 'go' : ''}" data-v="${v}" >${go || label}</button>`).join('')}</div>`;
 const OK = acts(['ok', 'done', 'Close', 'Close']);
@@ -684,7 +701,7 @@ $('open').onclick = () => $('file').click(); $('file').onchange = e => { const f
 $('about').onclick = () => dialog(`<div class="bar"><button class="o" data-v="no" aria-label="Back">${ic('left')}</button>About</div><p class="lead">Beamly works entirely on your phone. No ads, no accounts, and your photos are never collected or uploaded.</p>`
   + (update.can ? `<button class="item" data-v="check">Check for updates<i>${update.version ? 'You have ' + esc(update.version) : ''}</i></button>` : '') + '<button class="item" data-v="speed">Speed test<i>See how fast each tool runs on this phone</i></button><hr>'
   + [['Privacy', 'Beamly opens only the photos you choose. Saved copies go to the Beamly album in your gallery, without location details. Your last 8 edits are kept inside the app until you remove them. ' + (update.can ? 'It goes online for one thing only: to ask GitHub if there is a newer version.' : 'It has no internet access.')],
-    ['Licences', 'Every effect was made for this app. The logo is set in Unbounded, under the SIL Open Font License. Icons are by Lucide. Behind person uses the MODNet and NanoDet models (Apache 2.0) and ONNX Runtime (MIT).'],
+    ['Licences', 'Every effect was made for this app. The names printed on the film are Beamly’s own, and it has no link to any film or camera maker. The logo is set in Unbounded and the edge printing in Barlow Condensed and Doto, all under the SIL Open Font License. Icons are by Lucide. Behind person uses the MODNet and NanoDet models (Apache 2.0) and ONNX Runtime (MIT).'],
     ['Technical details', esc(`${update.version ? 'Version ' + update.version + '. ' : ''}Graphics: ${eng?.info.gpu || 'none'}. Last photo: ${eng?.info.photo || 'none'}. ${decoded}`)]].map(([t, p]) => `<details><summary class="item">${t}</summary><p>${p}</p></details>`).join(''), async (b, d) => {
   if (b.dataset.v === 'speed') return speedTest(); if (b.dataset.v !== 'check') return d.close(); if (b.disabled) return; b = b.querySelector('i'); const row = b.parentNode;
   row.disabled = true; b.textContent = 'Checking…'; let t = 'You have the newest version';

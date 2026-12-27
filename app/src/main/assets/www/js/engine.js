@@ -1,7 +1,8 @@
 // Draws the photo, its adjustments and every layer with WebGL 2.
 import { EFFECTS } from './effects.js';
 import { VERT, CLEAN, BASE, EFFECT, LIGHT, GLOW, BLUR, FILM, SHOW } from './shaders.js';
-import { mount, WHOLE } from './frames.js';
+import { mount, WHOLE, FRAMES } from './frames.js';
+import { print, FONTS } from './edge.js';
 import { ZERO, guide, curved, curveTable, filmOn, lutOn, lutKey, cube, hue3, used, MIX, GRADE } from './grade.js';
 
 const BLEND = { screen: 0, multiply: 1, normal: 2, add: 3, overlay: 4, softlight: 5 };
@@ -59,6 +60,17 @@ export class Engine {
     const gl = this.gl, T = depth ? gl.TEXTURE_3D : gl.TEXTURE_2D, t = gl.createTexture(); gl.bindTexture(T, t); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     for (const k of ['WRAP_S', 'WRAP_T', 'WRAP_R']) if (depth || k !== 'WRAP_R') gl.texParameteri(T, gl['TEXTURE_' + k], gl.CLAMP_TO_EDGE); gl.texParameteri(T, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(T, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     if (depth) gl.texImage3D(T, 0, gl.RGBA16F, w, h, depth, 0, gl.RGBA, gl.FLOAT, data); else gl.texImage2D(T, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.FLOAT, data); return t;
+  }
+  // The writing on the edge of the film. A few are kept, since the small pictures and the photo take turns.
+  letters() { // whether the lettering is ready. Until it is, the phone's own letters stand in
+    if (!this.fontsIn && FONTS.every(n => document.fonts.check(n))) this.fontsIn = this.fontsAsked = 1; // the first screen has usually loaded them already
+    if (!this.fontsAsked) { this.fontsAsked = 1; Promise.all(FONTS.map(n => document.fonts.load(n, 'BEAMLY 012'))).catch(() => {}).then(() => { this.fontsIn = 1; this.onReady?.(); }); }
+    return this.fontsIn || '';
+  }
+  edge(f) {
+    const d = FRAMES[f.frame]; if (!d?.edge) return null; this.edges ||= new Map(); const k = [f.frame, f.frText, f.frNum, this.fontsIn].join('|'), gl = this.gl; let t = this.edges.get(k);
+    if (!t) { t = this.texture(null, true); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, print(d, f)); gl.generateMipmap(gl.TEXTURE_2D); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); } else this.edges.delete(k);
+    this.edges.set(k, t); if (this.edges.size > 4) { const [q, old] = this.edges.entries().next().value; this.edges.delete(q); gl.deleteTexture(old); } return t;
   }
   keepMap(name, t) { if (this.maps[name]) this.gl.deleteTexture(this.maps[name]); this.maps[name] = t; }
   // The controls, in the form the drawing step wants them.
@@ -270,9 +282,9 @@ export class Engine {
     }
     if (!small && filmOn(doc.film)) { // the film stage comes last, over the photo and everything added to it
       const f = doc.film, below = l.map(s => s.key).join('|') + f.halFrom + '/' + f.bloomFrom;
-      add('f' + JSON.stringify(f) + this.fast, (under, out) => {
+      add('f' + JSON.stringify(f) + this.fast + (f.frame ? this.letters() : ''), (under, out) => {
         const g = f.hal || f.bloom ? this.glow(doc, get, below) : [], has = this.lut(f, this.fast); if (!this.maps.lut) this.keepMap('lut', this.table(2, 2, new Float32Array(32), 2));
-        this.pass('FILM', out, region, flip, { ...f, frame: 0, outer: [1, 1], ...mount(f, this.w, this.h)?.uni, sheet: this.sheet(doc), hasLut: has, lutN: this.lutN || 2 }, { under, lut: this.maps.lut, g0: g[0], g1: g[1], g2: g[2], g3: g[3] });
+        this.pass('FILM', out, region, flip, { ...f, frame: 0, outer: [1, 1], ...mount(f, this.w, this.h)?.uni, sheet: this.sheet(doc), hasLut: has, lutN: this.lutN || 2 }, { under, edge: this.edge(f), lut: this.maps.lut, g0: g[0], g1: g[1], g2: g[2], g3: g[3] });
       });
     }
     return l;
