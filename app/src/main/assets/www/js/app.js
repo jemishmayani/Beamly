@@ -545,8 +545,9 @@ let leaving = null;
 async function leave() {
   if (!doc || leave.on) return; leave.on = true; clearTimeout(later.t);
   try {
-    if (!dirty) { home(); await recent(); return; }
-    const thumb = await picture(large()).catch(() => ''); leaving = saveDraft(thumb); cards(await shaped([{ id: draft, at: Date.now(), thumb }, ...(recent.list || []).filter(e => e.id !== draft)].slice(0, drafts.KEEP))); home(); $('scroll').scrollTop = 0; hint('hold', 'Hold an edit to remove it', 3200); await leaving; await recent();
+    const changed = undo.length, show = () => { home(); if (changed) { $('scroll').scrollTop = 0; hint('hold', 'Hold an edit to remove it', 3200); } }; // a changed edit is now the first one
+    if (!dirty) { show(); await recent(); return; }
+    const thumb = await picture(large()).catch(() => ''); leaving = saveDraft(thumb); cards(await shaped([{ id: draft, at: Date.now(), thumb }, ...(recent.list || []).filter(e => e.id !== draft)].slice(0, drafts.KEEP))); show(); await leaving; await recent();
   } finally { leave.on = false; }
 }
 

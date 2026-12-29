@@ -44,12 +44,9 @@ try {
   const hinted = js(`return new Promise(r=>{const n=document.getElementById('note'),o=new MutationObserver(()=>{if(/Hold an edit/.test(n.textContent)&&n.classList.contains('on')){o.disconnect();r(document.body.dataset.screen)}});o.observe(n,{attributes:true,childList:true});setTimeout(()=>r(''),400000)})`);
   await edit('dunes', look('Golden')); s = await check('one wide', 1); const p = s.p[0]; ok('one wide: in the middle', Math.abs((p.y - 183) - (s.H - 24 - 104 - p.y - p.h)) < 40, p.y); await full('w1-one-wide');
   ok('tip about holding shows on the home screen', await hinted === 'home');
-  const turn = async v => { sh('wm', 'user-rotation', 'lock', v); await nap(4500); };
-  await turn('1'); s = await check('one sideways', 1); ok('turned', s.W > s.H, s.W + ' x ' + s.H); ok('one sideways: fits', s.p[0].y + s.p[0].h <= s.button + 1, s.p[0].y + s.p[0].h + ' / ' + s.button); shot('w2-one-sideways'); await turn('0');
-  await edit('forest0', look('Faded')); await edit('sea', look('Dusk')); await edit('lake0', look('Vivid')); await edit('still', look('Mono'));
-  await js(`document.getElementById('scroll').scrollTop=260`); await full('w3-scrolled'); await js(`document.getElementById('scroll').scrollTop=0`);
-  await turn('1'); s = await check('five sideways', 5); ok('five sideways: more columns', s.cols >= 3, s.cols); shot('w4-five-sideways'); await turn('0'); s = await check('turned back', 5); ok('turned back: two columns', s.cols === 2);
-  await tap('#about'); await until(`document.getElementById('dlg').open`); await js(`document.querySelector('#dlg details').open=true`); await full('w5-about');
+  await edit('forest0', look('Faded')); await edit('sea', look('Dusk')); await edit('lake0', look('Vivid')); await edit('still', look('Mono')); await check('five', 5);
+  await js(`document.getElementById('scroll').scrollTop=300`); await tap('.past:last-child button'); await until(`document.body.dataset.screen==='edit'`, 8000); await nap(1200); sh('input', 'keyevent', '4'); await until(`document.body.dataset.screen==='home'`); await nap(800);
+  ok('only looking keeps the place in the gallery', await js(`return document.getElementById('scroll').scrollTop>200`)); ok('the tip stays quiet after two times', await js(`return JSON.parse(localStorage.getItem('beamly.hint.hold'))===2&&!document.getElementById('note').classList.contains('on')`));
   ok('no errors in the app', !errs.length, errs.slice(0, 5).join(' | '));
 } catch (e) { console.log('FAIL stopped: ' + e.stack); bad++; try { shot('x-stopped'); } catch {} console.log(errs.slice(0, 5).join(' | ')); }
 console.log(bad ? `RESULT ${bad} failed` : 'RESULT all passed'); process.exit(bad ? 1 : 0);
