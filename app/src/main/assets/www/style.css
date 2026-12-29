@@ -15,7 +15,7 @@ svg.ic{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.6;str
 
 /* Home: your edits as a gallery, the newest first */
 [data-screen=home] #home{display:block}
-#top{position:absolute;z-index:2;top:0;left:var(--l);right:var(--r);display:flex;align-items:center;gap:11px;padding:calc(var(--t) + 10px) 10px 26px 22px;background:linear-gradient(#171717f2 30%,#17171700);pointer-events:none}#top button{pointer-events:auto}
+#top{position:absolute;z-index:2;top:0;left:var(--l);right:var(--r);display:flex;align-items:center;gap:11px;padding:calc(var(--t) + 10px) 10px 26px 22px;background:linear-gradient(var(--ground) 70%,#17171700);pointer-events:none}#top button{pointer-events:auto}
 #top>svg{width:27px;height:27px;fill:var(--sun)}
 h1{flex:1;font:600 23px/1 Unbounded,sans-serif;letter-spacing:-.03em;margin:0}
 #scroll{position:absolute;inset:0;padding:0 var(--r) calc(var(--b) + 104px) var(--l);overflow-y:auto;scrollbar-width:none;display:flex;flex-direction:column}#scroll::-webkit-scrollbar{display:none}

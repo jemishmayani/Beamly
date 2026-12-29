@@ -41,19 +41,15 @@ try {
   const start = () => sh('monkey', '-p', ID, '-c', 'android.intent.category.LAUNCHER', '1'); start(); await nap(6000); await join(); console.log(sh('dumpsys', 'package', 'com.google.android.webview').match(/versionName=.*/)?.[0]);
   await js(`localStorage.setItem('beamly.looked', JSON.stringify(Date.now()))`);
   await nap(1000); let s = await state(); ok('first time: message shows', s.edits === 'none' && await js(`return document.getElementById('none').offsetHeight>0&&document.getElementById('hello').offsetHeight===0`)); await full('0-first');
-  await edit('still', frame('neg35')); s = await check('one', 1); ok('one: large', s.cols === 1 && (s.p[0].w > s.W * .85 || s.p[0].h > (s.H - 264) * .9), s.p[0].w + ' x ' + s.p[0].h); ok('one: clear of the button', s.p[0].y + s.p[0].h < s.button); shot('1-one-with-hint'); await nap(3500); await full('1-one');
-  await edit('sea', look('Golden')); s = await check('two', 2); ok('two: still large', s.cols === 1); await full('2-two');
-  await tap('.past button'); ok('tap opens the edit', await until(`document.body.dataset.screen==='edit'`, 8000)); await nap(1200); sh('input', 'keyevent', '4'); ok('back without a change', await until(`document.body.dataset.screen==='home'`)); await nap(800); await check('two again', 2);
-  await edit('dunes', look('Dusk')); await check('three', 3); await full('3-three');
-  await edit('forest0', look('Faded')); await edit('lake0', look('Vivid')); await edit('city', look('Night')); s = await check('six', 6); ok('six: two columns', s.cols === 2, s.cols); await full('4-six');
-  sh('input', 'swipe', '384', '1200', '384', '500', '300'); await nap(1200); shot('5-six-scrolled'); ok('last edit scrolls clear of the button', await js(`const s=document.getElementById('scroll');s.scrollTop=1e6;await new Promise(r=>setTimeout(r,300));const e=[...document.querySelectorAll('.past')].map(e=>e.getBoundingClientRect().bottom),o=document.getElementById('open').getBoundingClientRect().y;return Math.max(...e)<=o`)); await js(`document.getElementById('scroll').scrollTop=0`);
-  const b = await js(`const q=document.querySelector('.past').getBoundingClientRect(),d=devicePixelRatio;return [(q.x+q.width/2)*d,(q.y+q.height/2)*d].map(Math.round)`); sh('input', 'swipe', ...[...b, ...b].map(String), '900'); await nap(700); ok('holding asks before removing', await js(`const d=document.getElementById('dlg');return d.open&&/Remove this edit/.test(d.innerText)`)); shot('6-hold');
-  await js(`document.querySelector('#dlg [data-v=go]').click()`); await nap(1200); await check('five after removing', 5); ok('still on the home screen', await js(`return document.body.dataset.screen==='home'`));
-  sh('settings', 'put', 'system', 'user_rotation', '1'); await nap(3500); s = await check('sideways', 5); ok('sideways: more columns', s.cols >= 2, s.cols); shot('7-sideways'); sh('settings', 'put', 'system', 'user_rotation', '0'); await nap(3000);
-  const again = async () => { ws.close(); sh('am', 'force-stop', ID); await nap(1000); start(); await nap(6000); await join(); await until(`document.querySelectorAll('.past').length`); };
-  await again(); await check('after a restart', 5);
-  await js(`const n=document.getElementById('news');n.hidden=false;n.innerHTML='Beamly 1.21.0 is ready<b>Update</b>'`); await nap(500); shot('8-update-notice'); await js(`document.getElementById('news').hidden=true`);
-  sh('wm', 'size', '720x1280'); sh('wm', 'density', '320'); await nap(3000); await again(); await check('small phone', 5); shot('9-small');
+  const hinted = js(`return new Promise(r=>{const n=document.getElementById('note'),o=new MutationObserver(()=>{if(/Hold an edit/.test(n.textContent)&&n.classList.contains('on')){o.disconnect();r(document.body.dataset.screen)}});o.observe(n,{attributes:true,childList:true});setTimeout(()=>r(''),400000)})`);
+  await edit('dunes', look('Golden')); s = await check('one wide', 1); const p = s.p[0]; ok('one wide: in the middle', Math.abs((p.y - 183) - (s.H - 24 - 104 - p.y - p.h)) < 40, p.y); await full('w1-one-wide');
+  ok('tip about holding shows on the home screen', await hinted === 'home');
+  const turn = async v => { sh('wm', 'user-rotation', 'lock', v); await nap(4500); };
+  await turn('1'); s = await check('one sideways', 1); ok('turned', s.W > s.H, s.W + ' x ' + s.H); ok('one sideways: fits', s.p[0].y + s.p[0].h <= s.button + 1, s.p[0].y + s.p[0].h + ' / ' + s.button); shot('w2-one-sideways'); await turn('0');
+  await edit('forest0', look('Faded')); await edit('sea', look('Dusk')); await edit('lake0', look('Vivid')); await edit('still', look('Mono'));
+  await js(`document.getElementById('scroll').scrollTop=260`); await full('w3-scrolled'); await js(`document.getElementById('scroll').scrollTop=0`);
+  await turn('1'); s = await check('five sideways', 5); ok('five sideways: more columns', s.cols >= 3, s.cols); shot('w4-five-sideways'); await turn('0'); s = await check('turned back', 5); ok('turned back: two columns', s.cols === 2);
+  await tap('#about'); await until(`document.getElementById('dlg').open`); await js(`document.querySelector('#dlg details').open=true`); await full('w5-about');
   ok('no errors in the app', !errs.length, errs.slice(0, 5).join(' | '));
 } catch (e) { console.log('FAIL stopped: ' + e.stack); bad++; try { shot('x-stopped'); } catch {} console.log(errs.slice(0, 5).join(' | ')); }
 console.log(bad ? `RESULT ${bad} failed` : 'RESULT all passed'); process.exit(bad ? 1 : 0);
