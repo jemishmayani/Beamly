@@ -7,9 +7,17 @@ permissions:
 jobs:
   phone:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [checks, soak-new-1, soak-new-2, soak-old-1, soak-old-2]
+    env:
+      SOAK: ${{ startsWith(matrix.what, 'soak') && '1' || '' }}
     steps:
       - uses: actions/checkout@v5
+      - if: contains(matrix.what, 'old')
+        run: git fetch --depth=1 origin main && git checkout FETCH_HEAD -- app
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 17 }
       - uses: actions/setup-node@v5

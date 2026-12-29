@@ -13,7 +13,8 @@ async function join() {
   ws.onclose = () => { for (const r of wait.values()) r({ result: { exceptionDetails: { exception: { description: 'the app went away' } } } }); wait.clear(); };
   await send('Runtime.enable');
 }
-const send = (method, params = {}) => new Promise(r => { const id = ++n; wait.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
+const gone = () => ({ result: { exceptionDetails: { exception: { description: 'the app went away' } } } });
+const send = (method, params = {}) => new Promise(r => { if (ws.readyState !== 1) return r(gone()); const id = ++n; wait.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
 const js = async e => { const r = await send('Runtime.evaluate', { expression: `(async()=>{${e}})()`, awaitPromise: true, returnByValue: true }); if (r.result.exceptionDetails) throw new Error(e.slice(0, 90) + ' :: ' + r.result.exceptionDetails.exception?.description); return r.result.result.value; };
 const until = async (e, t = 30000) => { for (const s = Date.now(); Date.now() - s < t; await nap(200)) if (await js('return !!(' + e + ')')) return true; console.log('waited in vain: ' + e); return false; };
 function shot(name) {
@@ -35,6 +36,13 @@ async function edit(photo, how) {
 const look = v => ['[data-tab=looks]', `[data-a=look][data-v="${v}"]`], frame = v => ['[data-tab=film]', '[data-a=tool][data-v=frame]', `[data-a=frame][data-v="${v}"]`];
 const check = async (name, count) => { const s = await state(); console.log(name, JSON.stringify(s)); ok(name + ': number of edits', s.p.length === count, s.p.length); ok(name + ': every edit shows whole', s.p.every(p => Math.abs(p.nat - p.got) < .02 * p.nat)); ok(name + ': nothing wider than the screen', s.wide <= 0 && s.p.every(p => p.x >= 0 && p.x + p.w <= s.W)); return s; };
 
+if (process.env.SOAK) {
+  adb('install', '-r', 'app/build/outputs/apk/debug/app-debug.apk'); ID = sh('pm', 'list', 'packages', APP).split('\n')[0].replace('package:', '').trim(); sh('settings', 'put', 'global', 'hide_error_dialogs', '1'); sh('wm', 'size', '768x1717'); sh('wm', 'density', '292'); await nap(3000);
+  sh('monkey', '-p', ID, '-c', 'android.intent.category.LAUNCHER', '1'); await nap(6000); await join(); let i = 0;
+  try { for (; i < 14; i++) { await edit(['dunes', 'forest0', 'sea', 'lake0', 'still', 'city'][i % 6], look(['Golden', 'Faded', 'Dusk', 'Vivid'][i % 4])); console.log('soak edit', i + 1); } ok('soak: 14 edits', !errs.length, errs.slice(0, 3).join('|')); }
+  catch (e) { ok('soak stopped at edit ' + (i + 1), false, e.message); console.log('app process now:', spawnSync('adb', ['shell', 'pidof', ID]).stdout.toString()); const l = adb('logcat', '-d', '-t', '6000').toString().split('\n').filter(l => /beamly|chromium|WebView|lowmemory|lmkd|Fatal|DEBUG  |cr_|died/i.test(l)); console.log(l.slice(-70).map(l => 'LOG ' + l.slice(0, 260)).join('\n')); }
+  process.exit(bad ? 1 : 0);
+}
 try {
   adb('install', '-r', 'app/build/outputs/apk/debug/app-debug.apk'); ID = sh('pm', 'list', 'packages', APP).split('\n')[0].replace('package:', '').trim() || APP; console.log('app', ID);
   sh('settings', 'put', 'global', 'hide_error_dialogs', '1'); sh('wm', 'size', '768x1717'); sh('wm', 'density', '292'); sh('settings', 'put', 'system', 'accelerometer_rotation', '0'); await nap(3000);
@@ -48,5 +56,5 @@ try {
   const at = await js(`const s=document.getElementById('scroll');s.scrollTop=300;return s.scrollTop`); await tap('.past:last-child button'); await until(`document.body.dataset.screen==='edit'`, 8000); await nap(1200); sh('input', 'keyevent', '4'); await until(`document.body.dataset.screen==='home'`); await nap(800);
   ok('only looking keeps the place in the gallery', at > 20 && Math.abs(at - await js(`return document.getElementById('scroll').scrollTop`)) < 3, at); ok('the tip stays quiet after two times', await js(`return JSON.parse(localStorage.getItem('beamly.hint.hold'))===2&&!document.getElementById('note').classList.contains('on')`));
   ok('no errors in the app', !errs.length, errs.slice(0, 5).join(' | '));
-} catch (e) { console.log('FAIL stopped: ' + e.stack); bad++; try { shot('x-stopped'); } catch {} console.log(errs.slice(0, 5).join(' | ')); }
+} catch (e) { console.log('FAIL stopped: ' + e.stack); bad++; try { console.log('app process now:', spawnSync('adb', ['shell', 'pidof', ID]).stdout.toString()); const l = adb('logcat', '-d', '-t', '6000').toString().split('\n').filter(l => /beamly|chromium|WebView|lowmemory|lmkd|am_kill|am_crash|Fatal|FATAL|DEBUG  |cr_|tombstone|died/i.test(l)); console.log(l.slice(-70).map(l => 'LOG ' + l.slice(0, 260)).join('\n')); } catch {} try { shot('x-stopped'); } catch {} console.log(errs.slice(0, 5).join(' | ')); }
 console.log(bad ? `RESULT ${bad} failed` : 'RESULT all passed'); process.exit(bad ? 1 : 0);
