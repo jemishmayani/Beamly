@@ -1,5 +1,4 @@
-- New save screen: your photo develops from a negative while it saves
-- Damage has four pages: condition, marks, age and light. New are fingerprints, water stains, cracks, folds, worn edges, uneven fading, light leaks and burnt ends
-- Hairs, dust and scratches look real now, and each has its own size, length, curl, tilt and colour
-- Film strips repeat your picture on both sides. Turn it off, or choose how much shows
-- Develop has zones and colour layers. Stock has light balance and expired film. Print has softer blacks and paper warmth
+- New home screen: your edits in one simple gallery, each shown whole
+- With only one or two edits, they show large
+- Hold an edit to remove it
+- The light, film, frame and adjust shortcuts are gone from the home screen. All of them are still in the editor
