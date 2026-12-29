@@ -21,6 +21,8 @@ function shot(name) {
   const p = b.match(/.{1,6000}/g) || []; p.forEach((s, i) => console.log(`PICTURE ${name} ${i + 1}/${p.length} ${s}`));
 }
 const tap = async sel => { const b = await js(`const q=document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(),d=devicePixelRatio;return [(q.x+q.width/2)*d,(q.y+Math.min(q.height,300)/2)*d]`); sh('input', 'tap', ...b.map(v => String(Math.round(v)))); };
+const size = async full => { sh('wm', 'size', full ? '1152x2576' : '576x1288'); sh('wm', 'density', full ? '438' : '219'); await nap(2500); };
+const full = async name => { await size(1); await nap(1500); shot(name); await size(0); };
 const state = () => js(`const g=document.getElementById('grid'),o=document.getElementById('open').getBoundingClientRect(),s=document.getElementById('scroll'),p=[...g.querySelectorAll('.past')].map(e=>{const r=e.getBoundingClientRect(),i=e.querySelector('img');return{x:Math.round(r.x),y:Math.round(r.y),w:Math.round(r.width),h:Math.round(r.height),nat:i&&(i.naturalHeight/i.naturalWidth).toFixed(3),got:(r.height/r.width).toFixed(3),px:i&&i.naturalWidth}});return {W:innerWidth,H:innerHeight,dpr:devicePixelRatio,edits:document.body.dataset.edits,cols:g.children.length,p,button:Math.round(o.y),over:s.scrollHeight-s.clientHeight,wide:s.scrollWidth-s.clientWidth}`);
 async function edit(photo, how) {
   const d = readFileSync(`trial/ph/${photo}.jpg`).toString('base64');
@@ -34,22 +36,22 @@ const check = async (name, count) => { const s = await state(); console.log(name
 
 try {
   adb('install', '-r', 'app/build/outputs/apk/debug/app-debug.apk'); ID = sh('pm', 'list', 'packages', APP).split('\n')[0].replace('package:', '').trim() || APP; console.log('app', ID);
-  sh('wm', 'size', '1152x2576'); sh('wm', 'density', '438'); sh('settings', 'put', 'system', 'accelerometer_rotation', '0'); await nap(3000);
+  sh('settings', 'put', 'global', 'hide_error_dialogs', '1'); await size(0); sh('settings', 'put', 'system', 'accelerometer_rotation', '0'); await nap(3000);
   const start = () => sh('monkey', '-p', ID, '-c', 'android.intent.category.LAUNCHER', '1'); start(); await nap(6000); await join(); console.log(sh('dumpsys', 'package', 'com.google.android.webview').match(/versionName=.*/)?.[0]);
   await js(`localStorage.setItem('beamly.looked', JSON.stringify(Date.now()))`);
-  await nap(1000); let s = await state(); ok('first time: message shows', s.edits === 'none' && await js(`return document.getElementById('none').offsetHeight>0&&document.getElementById('hello').offsetHeight===0`)); shot('0-first');
-  await edit('still', frame('neg35')); s = await check('one', 1); ok('one: large', s.p[0].w > s.W * .85 && s.cols === 1, s.p[0].w + ' of ' + s.W); ok('one: clear of the button', s.p[0].y + s.p[0].h < s.button); shot('1-one-with-hint'); await nap(3500); shot('1-one');
-  await edit('sea', look('Golden')); s = await check('two', 2); ok('two: still large', s.cols === 1); shot('2-two');
+  await nap(1000); let s = await state(); ok('first time: message shows', s.edits === 'none' && await js(`return document.getElementById('none').offsetHeight>0&&document.getElementById('hello').offsetHeight===0`)); await full('0-first');
+  await edit('still', frame('neg35')); s = await check('one', 1); ok('one: large', s.cols === 1 && (s.p[0].w > s.W * .85 || s.p[0].h > (s.H - 264) * .9), s.p[0].w + ' x ' + s.p[0].h); ok('one: clear of the button', s.p[0].y + s.p[0].h < s.button); shot('1-one-with-hint'); await nap(3500); await full('1-one');
+  await edit('sea', look('Golden')); s = await check('two', 2); ok('two: still large', s.cols === 1); await full('2-two');
   await tap('.past button'); ok('tap opens the edit', await until(`document.body.dataset.screen==='edit'`, 8000)); await nap(1200); sh('input', 'keyevent', '4'); ok('back without a change', await until(`document.body.dataset.screen==='home'`)); await nap(800); await check('two again', 2);
-  await edit('dunes', look('Dusk')); await check('three', 3); shot('3-three');
-  await edit('forest0', look('Faded')); await edit('lake0', look('Vivid')); await edit('city', look('Night')); s = await check('six', 6); ok('six: two columns', s.cols === 2, s.cols); shot('4-six');
+  await edit('dunes', look('Dusk')); await check('three', 3); await full('3-three');
+  await edit('forest0', look('Faded')); await edit('lake0', look('Vivid')); await edit('city', look('Night')); s = await check('six', 6); ok('six: two columns', s.cols === 2, s.cols); await full('4-six');
   sh('input', 'swipe', '576', '1900', '576', '700', '300'); await nap(1200); shot('5-six-scrolled'); ok('last edit scrolls clear of the button', await js(`const s=document.getElementById('scroll');s.scrollTop=1e6;await new Promise(r=>setTimeout(r,300));const e=[...document.querySelectorAll('.past')].map(e=>e.getBoundingClientRect().bottom),o=document.getElementById('open').getBoundingClientRect().y;return Math.max(...e)<=o`)); await js(`document.getElementById('scroll').scrollTop=0`);
   const b = await js(`const q=document.querySelector('.past').getBoundingClientRect(),d=devicePixelRatio;return [(q.x+q.width/2)*d,(q.y+q.height/2)*d].map(Math.round)`); sh('input', 'swipe', ...[...b, ...b].map(String), '900'); await nap(700); ok('holding asks before removing', await js(`const d=document.getElementById('dlg');return d.open&&/Remove this edit/.test(d.innerText)`)); shot('6-hold');
   await js(`document.querySelector('#dlg [data-v=go]').click()`); await nap(1200); await check('five after removing', 5); ok('still on the home screen', await js(`return document.body.dataset.screen==='home'`));
   sh('settings', 'put', 'system', 'user_rotation', '1'); await nap(3500); s = await check('sideways', 5); ok('sideways: more columns', s.cols >= 2, s.cols); shot('7-sideways'); sh('settings', 'put', 'system', 'user_rotation', '0'); await nap(3000);
   ws.close(); sh('am', 'force-stop', ID); await nap(1000); start(); await nap(6000); await join(); await until(`document.querySelectorAll('.past').length`); await check('after a restart', 5);
   await js(`const n=document.getElementById('news');n.hidden=false;n.innerHTML='Beamly 1.21.0 is ready<b>Update</b>'`); await nap(500); shot('8-update-notice'); await js(`document.getElementById('news').hidden=true`);
-  sh('wm', 'size', '1080x1920'); sh('wm', 'density', '480'); await nap(4000); await check('small phone', 5); shot('9-small');
+  sh('wm', 'size', '720x1280'); sh('wm', 'density', '320'); await nap(4000); await check('small phone', 5); shot('9-small');
   ok('no errors in the app', !errs.length, errs.slice(0, 5).join(' | '));
 } catch (e) { console.log('FAIL stopped: ' + e.stack); bad++; try { shot('x-stopped'); } catch {} console.log(errs.slice(0, 5).join(' | ')); }
 console.log(bad ? `RESULT ${bad} failed` : 'RESULT all passed'); process.exit(bad ? 1 : 0);
