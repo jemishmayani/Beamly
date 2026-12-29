@@ -8,8 +8,8 @@ import * as update from './update.js';
 import { ADJ, ZERO, FILM0, used, filmOn } from './grade.js';
 import { speed } from './speed.js';
 import { studio } from './studio.js';
-import { mount, WHOLE, OLD, FRAMES } from './frames.js';
-import { print, FONTS } from './edge.js';
+import { mount, WHOLE, OLD } from './frames.js';
+import { FONTS } from './edge.js';
 import { names, words } from './names.js';
 import { chosen, away, rows, play, morph, glide, spin, resheet } from './motion.js';
 
@@ -530,15 +530,7 @@ function moveAim(y, u, v) {
 }
 
 // ---------- top bar ----------
-// The first screen is a strip of film on a light table, lying at the angle of the logo. The app prints it itself.
-(async () => {
-  const c = $('reel'), H = 460, k = H / 35, n = 6, step = 38, ids = ['light_volume-stage_beams', 'light_leaks-sunset', 'lens_flares-anamorphic_blue', 'bokeh-city_gold', 'stars-milky_way', 'light_leaks-rose'];
-  await Promise.all(FONTS.map(f => document.fonts.load(f, 'BEAMLY 012'))).catch(() => {}); const W = n * step; c.width = Math.round(W * k); c.height = H; const g = c.getContext('2d'), pics = await Promise.all(ids.map(i => new Promise(r => { const m = new Image(); m.onload = () => r(m); m.onerror = () => r(null); m.src = `th/${i}.webp`; })));
-  g.fillStyle = '#0b0a0a'; g.fillRect(0, 0, c.width, H); const e = print({ ...FRAMES.f35, outer: [W, 35], open: [1, 5.5, 36, 24] }, { frText: 'BEAMLY 400', frNum: 7 }, c.width); g.save(); g.globalCompositeOperation = 'screen'; g.drawImage(e, 0, 0, c.width, H); g.globalCompositeOperation = 'multiply'; g.fillStyle = '#ee9340'; g.fillRect(0, 0, c.width, H); g.restore(); g.fillStyle = '#0b0a0a'; g.globalCompositeOperation = 'lighten'; g.fillRect(0, 0, c.width, H); g.globalCompositeOperation = 'source-over';
-  pics.forEach((m, i) => { const x = (i * step + 1) * k, y = 5.5 * k, w = 36 * k, h = 24 * k; if (m) { g.imageSmoothingQuality = 'high'; g.drawImage(m, 0, m.height / 6, m.width, m.height * 2 / 3, x, y, w, h); } });
-  g.globalCompositeOperation = 'destination-out'; for (let x = 1.2; x < W; x += 4.75) for (const y of [3.41, 35 - 3.41]) { g.beginPath(); g.roundRect((x) * k, (y - 1.4) * k, 1.98 * k, 2.8 * k, .5 * k); g.fill(); }
-  c.classList.add('in');
-})();
+document.fonts && Promise.all(FONTS.map(f => document.fonts.load(f, 'BEAMLY 012'))).catch(() => {}); // the words on a film's edge need them, so they are ready before the first frame
 $('cropper').innerHTML = ic('crop'); $('save').textContent = 'Save'; for (const i of ['close', 'undo', 'redo', 'cmp']) $(i).innerHTML = ic(i); $('about').innerHTML = ic('info'); $('aim').innerHTML = ic('angle'); $('zoom').children[0].innerHTML = ic('minus'); $('zoom').children[2].innerHTML = ic('plus'); $('open').innerHTML = ic('photo') + 'Choose a photo';
 const acts = (...b) => `<div class="acts">${b.map(([v, icon, label, go]) => `<button class="${go ? 'go' : ''}" data-v="${v}" >${go || label}</button>`).join('')}</div>`;
 const OK = acts(['ok', 'done', 'Close', 'Close']);
@@ -554,32 +546,41 @@ async function leave() {
   if (!doc || leave.on) return; leave.on = true; clearTimeout(later.t);
   try {
     if (!dirty) { home(); await recent(); return; }
-    const thumb = await picture(720).catch(() => ''); leaving = saveDraft(thumb); cards([{ id: draft, at: Date.now(), thumb }, ...(recent.list || []).filter(e => e.id !== draft)].slice(0, drafts.KEEP)); home(); await leaving; await recent();
+    const thumb = await picture(large()).catch(() => ''); leaving = saveDraft(thumb); cards(await shaped([{ id: draft, at: Date.now(), thumb }, ...(recent.list || []).filter(e => e.id !== draft)].slice(0, drafts.KEEP))); home(); $('scroll').scrollTop = 0; hint('hold', 'Hold an edit to remove it', 3200); await leaving; await recent();
   } finally { leave.on = false; }
 }
 
 // ---------- your edit is kept as you go ----------
 function later() { clearTimeout(later.t); later.t = setTimeout(() => { if (g || sliding || handling) later(); else saveDraft(); }, 1200); }
 async function picture(max) { const [w, h] = extent(), k = max / Math.max(w, h); return (await eng.render(shown(doc), Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k)), () => {})).toDataURL('image/jpeg', .82); }
+const large = () => (recent.list || []).length < 3 ? 1200 : 720; // the first few show large on the home screen
 async function saveDraft(small) {
   if (!doc || !dirty) return; clearTimeout(later.t);
   const id = draft, src = photo, d = snap().doc, n = uid; dirty = false;
   try {
     const layers = await Promise.all(d.layers.map(async l => ({ ...l, before: null, mask: l.mask ? await drafts.file(l.mask, l.mask.c, 'image/png') : null })));
-    const file = await drafts.file(src, src, 'image/jpeg', .97), thumb = small ?? (photo === src && !$('dlg').dataset.busy ? await picture(720) : '');
+    const file = await drafts.file(src, src, 'image/jpeg', .97), thumb = small ?? (photo === src && !$('dlg').dataset.busy ? await picture(large()) : '');
     await drafts.save({ id, at: Date.now(), thumb, photo: file, doc: { ...d, layers }, uid: n });
   } catch (x) { console.error(x); if (draft === id) dirty = true; if (!saveDraft.told) { saveDraft.told = true; note('This edit can’t be kept for later. Your phone may be low on storage.', 4000); } }
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) saveDraft(); });
-async function recent() { let l = []; try { l = await drafts.list(); } catch (x) { console.error(x); } cards(recent.list = l); }
+async function recent() { let l = []; try { l = await drafts.list(); } catch (x) { console.error(x); } cards(recent.list = await shaped(l)); }
 const ago = t => { const d = new Date(t), n = new Date(), day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()), k = Math.round((day(n) - day(d)) / 864e5); return k < 1 ? 'Today, ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : k < 2 ? 'Yesterday' : k < 7 ? d.toLocaleDateString([], { weekday: 'long' }) : d.toLocaleDateString([], { day: 'numeric', month: 'long' }); };
-// The newest edit is large. The others lie on a light table as strips of film, three pictures to a strip.
-function cards(l) {
-  const pic = e => e.thumb ? `<img src="${e.thumb}" alt="">` : '', open = (e, more = '') => `<button data-id="${e.id}" aria-label="Open the edit from ${ago(e.at)}">${pic(e)}${more}</button><button class="x" data-x="${e.id}" aria-label="Remove this edit">${ic('dots')}</button>`, [first, ...rest] = l, rows = []; for (let i = 0; i < rest.length; i += 3) rows.push([0, 1, 2].map(k => rest[i + k]));
-  document.body.dataset.edits = l.length ? 'some' : 'none'; $('recent').hidden = !l.length;
-  morph($('recent'), first ? `<div class="past big">${open(first, `<span>Continue<i>${ago(first.at)}</i></span>`)}</div>` : '');
-  $('sheet').hidden = !rows.length; morph($('sheet'), rows.length ? `<h2>Contact sheet</h2><div class="lit">${rows.map((r, n) => `<div class="strip"><u>BEAMLY 400</u><u>SAFETY FILM</u>${r.map((e, k) => `<div class="past">${e ? open(e) : ''}<s>${n * 3 + k + 1}</s></div>`).join('')}</div>`).join('')}</div>` : '');
+// Your edits are a gallery, and each goes under the shorter column. While that would leave the screen bare, they show large instead, one to a row.
+const tall = e => e.tall || 1, shaped = l => Promise.all(l.map(e => e.tall || !e.thumb ? e : new Promise(ok => { const i = new Image(); i.onload = () => ok({ ...e, tall: i.naturalHeight / i.naturalWidth }); i.onerror = () => ok(e); i.src = e.thumb; })));
+function columns(l) {
+  const s = getComputedStyle(document.documentElement), [t, r, b, f] = ['--t', '--r', '--b', '--l'].map(k => parseFloat(s.getPropertyValue(k)) || 0), w = innerWidth - r - f - 32, room = innerHeight - t - b - 260;
+  for (let n = Math.min(l.length, Math.max(2, Math.floor(w / 240))); n > 1; n--) {
+    const c = Array.from({ length: n }, () => ({ h: 0, l: [] })); for (const e of l) { const k = c.reduce((a, b) => b.h < a.h - 1 ? b : a); k.l.push(e); k.h += tall(e) * (w - 8 * (n - 1)) / n + 8; }
+    if (Math.max(...c.map(k => k.h)) > room * .75) return c.map(k => k.l);
+  }
+  return [l];
 }
+function cards(l) {
+  cards.now = l; document.body.dataset.edits = l.length ? 'some' : 'none';
+  morph($('grid'), l.length ? columns(l).map(c => `<div>${c.map(e => `<div class="past" style="--a:${tall(e).toFixed(4)}"><button data-id="${e.id}" aria-label="Open the edit from ${ago(e.at)}">${e.thumb ? `<img src="${e.thumb}" alt="">` : ''}</button><button class="x" data-x="${e.id}" aria-label="Remove the edit from ${ago(e.at)}"></button></div>`).join('')}</div>`).join('') : '');
+}
+const lay = () => cards.now && cards(cards.now); addEventListener('resize', lay);
 { let t = 0; const stop = () => clearTimeout(t); $('scroll').addEventListener('pointerdown', e => { const p = e.target.closest('.past'); stop(); if (p) t = setTimeout(() => { touch(1); $('scroll').held = true; p.lastElementChild.click(); }, 480); }); for (const k of ['pointerup', 'pointercancel', 'pointerleave']) $('scroll').addEventListener(k, stop); }
 $('scroll').onclick = async e => {
   const b = e.target.closest('button'); if (!b) return; if ($('scroll').held && b.dataset.id) { $('scroll').held = false; return; } $('scroll').held = false; // a long press asks about removing it
@@ -689,7 +690,7 @@ async function open(file) {
 }
 function start(c, id = 'e' + Date.now()) {
   draft = id; preset = ''; pace = 1;
-  photo = c; doc = { adj: { ...ZERO }, film: { ...FILM0 }, look: 'Original', amount: 1, layers: [] }; undo = []; redo = []; sel = null; dirty = false; [tab, tool] = (first || 'effects').split(' '); tool ||= ''; first = ''; go.was = 'effects'; from = cat = ''; matte = {}; guess = null; spot(); panel.cats = 0; fit();
+  photo = c; doc = { adj: { ...ZERO }, film: { ...FILM0 }, look: 'Original', amount: 1, layers: [] }; undo = []; redo = []; sel = null; dirty = false; tab = 'effects'; tool = ''; go.was = 'effects'; from = cat = ''; matte = {}; guess = null; spot(); panel.cats = 0; fit();
   if (!eng.setPhoto(c)) dialog('<h2>Photo didn’t draw</h2><p>Please send this to the developer:</p><small>' + esc(`${eng.info.gpu}, max ${eng.info.max}, ${eng.info.photo}. ${decoded}`) + '</small>' + OK, (b, d) => d.close());
   makeThumb(); panel.was = paint.box = turned = null; coasting = false; opened(); document.body.dataset.screen = 'edit'; panel(); draw();
   const f = frame(), m = [f.cx * f.w, f.cy * f.h]; spin(el, m, m, 0, .94, .94, 420, 0);
@@ -720,12 +721,10 @@ $('dlg').addEventListener('pointerdown', e => {
   addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
 });
 function opened(b) { document.querySelectorAll('.busy').forEach(n => n.classList.remove('busy')); b?.classList.add('busy'); const w = b?.id === 'open'; $('open').innerHTML = w ? '<i class="ring"></i>Opening…' : ic('photo') + 'Choose a photo'; }
-// Quick starts: choose a photo and land in that tool.
-let first = ''; $('ways').onclick = e => { const b = e.target.closest('[data-go]'); if (b) { first = b.dataset.go; $('file').click(); } };
-$('open').onclick = () => { first = ''; $('file').click(); }; $('file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) opening(f); };
+$('open').onclick = () => $('file').click(); $('file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) opening(f); };
 $('about').onclick = () => dialog(`<div class="bar"><button class="o" data-v="no" aria-label="Back">${ic('left')}</button>About</div><p class="lead">Beamly works entirely on your phone. No ads, no accounts, and your photos are never collected or uploaded.</p>`
   + (update.can ? `<button class="item" data-v="check">Check for updates<i>${update.version ? 'You have ' + esc(update.version) : ''}</i></button>` : '') + (names.can ? `<button class="item flip" role="switch" aria-checked="${names.on}" data-v="names"><span>Real camera and film names<i>Such as Hasselblad, IMAX and Kodak. Off shows Beamly’s own names.</i></span><b></b></button>` : '') + '<button class="item" data-v="speed">Speed test<i>See how fast each tool runs on this phone</i></button><hr>'
-  + [['Privacy', 'Beamly opens only the photos you choose. Saved copies go to the Beamly album in your gallery, without location details. Your last ' + drafts.KEEP + ' edits are kept inside the app until you remove them. ' + (update.can ? 'It goes online for one thing only: to ask GitHub if there is a newer version.' : 'It has no internet access.')],
+  + [['Privacy', 'Beamly opens only the photos you choose. Saved copies go to the Beamly album in your gallery, without location details. Your last ' + drafts.KEEP + ' edits are kept inside the app. Hold one on the home screen to remove it. ' + (update.can ? 'It goes online for one thing only: to ask GitHub if there is a newer version.' : 'It has no internet access.')],
     ['Licences', 'Every effect was made for this app. ' + (names.can ? 'Camera and film names describe what a frame looks like. They are trademarks of their owners, who have no link to Beamly.' : 'The names printed on the film are Beamly’s own, and it has no link to any film or camera maker.') + ' The logo is set in Unbounded and the edge printing in Barlow Condensed and Doto, all under the SIL Open Font License. Icons are by Lucide. Behind person uses the MODNet and NanoDet models (Apache 2.0) and ONNX Runtime (MIT).'],
     ['Technical details', esc(`${update.version ? 'Version ' + update.version + '. ' : ''}Graphics: ${eng?.info.gpu || 'none'}. Last photo: ${eng?.info.photo || 'none'}. ${decoded}`)]].map(([t, p]) => `<details><summary class="item">${t}</summary><p>${p}</p></details>`).join(''), async (b, d) => {
   if (b.dataset.v === 'names') { names.on = !names.on; b.setAttribute('aria-checked', names.on); touch(0); return; } if (b.dataset.v === 'speed') return speedTest(); if (b.dataset.v !== 'check') return d.close(); if (b.disabled) return; b = b.querySelector('i'); const row = b.parentNode;
@@ -769,7 +768,7 @@ window.beamlyBack = () => {
   if (tab === 'crop' || tool || cat) ACT.back(); else if (tab !== 'effects') go('effects'); else { leave(); return true; }
   panel(); draw(); return true;
 };
-window.beamlyInsets = (t, r, b, l) => { for (const [k, v] of Object.entries({ t, r, b, l })) document.documentElement.style.setProperty('--' + k, v + 'px'); draw(); };
+window.beamlyInsets = (t, r, b, l) => { for (const [k, v] of Object.entries({ t, r, b, l })) document.documentElement.style.setProperty('--' + k, v + 'px'); lay(); draw(); };
 window.beamlyKeyboard = k => { document.documentElement.style.setProperty('--k', k + 'px'); if (k) setTimeout(() => document.activeElement?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 60); };
 window.beamlyIncoming = async () => { const b = await device.incoming(); if (b) { if ($('dlg').open) $('dlg').close(); opening(b); } };
 
