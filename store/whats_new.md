@@ -1,7 +1,5 @@
-- New home screen: your latest edit up front, and the others as a contact sheet on a light table
-- Quick starts: go straight to Light, Film, Frame or Adjust
-- 10 IMAX and giant screen film frames, from 15/70 prints to the dome
-- 11 more paper frames: torn paper, photo corners, tape, a stamp, a studio card and others
-- Real camera and film names, which you can turn off in About
-- Pick a famous film name for the edge printing, or write your own
-- Your last 13 edits are kept, up from 8
+- New save screen: your photo develops from a negative while it saves
+- Damage has four pages: condition, marks, age and light. New are fingerprints, water stains, cracks, folds, worn edges, uneven fading, light leaks and burnt ends
+- Hairs, dust and scratches look real now, and each has its own size, length, curl, tilt and colour
+- Film strips repeat your picture on both sides. Turn it off, or choose how much shows
+- Develop has zones and colour layers. Stock has light balance and expired film. Print has softer blacks and paper warmth

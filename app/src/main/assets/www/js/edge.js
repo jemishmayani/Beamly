@@ -14,7 +14,7 @@ export function print(d, f, big = 2048) {
   const say = (t, x, y, s, o = {}) => { g.save(); g.translate(x, y); if (o.turn) g.rotate(o.turn); g.font = `${o.dots ? 900 : 600} ${s * 1.36}px ${o.dots ? DOTS : CAPS}`; g.textAlign = o.at || 'left'; g.letterSpacing = (o.gap ?? .06) * s + 'px'; g.fillText(t, 0, s * .06); const m = g.measureText(t).width; g.restore(); return m; };
   const tri = (x, y, s) => { g.beginPath(); g.moveTo(x, y - s / 2); g.lineTo(x + s * .8, y); g.lineTo(x, y + s / 2); g.fill(); };
   // The pattern repeats along the roll, so what falls on this piece is whatever the camera happened to line up.
-  const along = (step, from, draw) => { for (let x = from - step * Math.ceil(from / step + 1), i = -Math.ceil(from / step + 1); x < W + step; x += step, i++) draw(x, i); };
+  const along = (step, start, draw) => { const from = start + (d.ext || 0); for (let x = from - step * Math.ceil(from / step + 1), i = -Math.ceil(from / step + 1); x < W + step; x += step, i++) draw(x, i); };
   if (e === 'neg' || e === 'mono' || e === 'chrome') {
     const T = .98, B = H - .98, s = 1.22;
     along(38, 3.2, (x, i) => { say(name, x, T, s); if (e !== 'neg') say(e === 'mono' ? 'SAFETY FILM' : 'REVERSAL', x + 21, T, s * .9, { gap: .1 }); else { say(String(n + i), x + 24.5, T, s * 1.1); tri(x + 22.4, T, 1); } });

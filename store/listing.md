@@ -22,7 +22,7 @@ FULL CONTROL
 • Move, resize, rotate, recolour and blur each effect
 • Erase an effect from faces or anywhere else
 • Adjust: tone, curves, white balance, colour mixer, colour grading, detail, noise, dehaze, vignette and grain
-• Film: 19 stocks, 6 prints, halation, bloom, grain and damage
+• Film: 19 stocks, 6 prints, halation, bloom, grain and 11 kinds of damage
 • 70 frames: 35 mm, roll film, sheet film, cinema film, instant prints and paper borders, with real edge printing you can rewrite. Move the picture inside them
 • Looks, crop, rotate and flip
 • Behind person: let rain, fog and light pass behind people

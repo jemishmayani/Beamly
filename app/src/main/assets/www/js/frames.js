@@ -83,10 +83,14 @@ export const tonesOf = id => TONES[FRAMES[id]?.kind === 1 ? 'film' : 'paper'];
 export const OLD = ['', 'gate', 'f35', 'f16', 'instant']; // how earlier versions stored them
 export const WHOLE = [0, 0, 1, 1];
 // Where the frame lies, in photo units: the opening shows part of the photo, and the sheet reaches out around it.
+// How far the strip runs on past the picture, so the ones next to it can be seen. In the frame's own units.
+export const beyond = f => { const d = FRAMES[f.frame]; return d?.kind === 1 && d.gap && f.frRep ? f.frNext * d.open[2] : 0; };
+const longer = (d, x) => x ? { outer: [d.outer[0] + x * 2, d.outer[1]], open: [d.open[0] + x, ...d.open.slice(1)], ext: x } : { outer: d.outer, open: d.open, ext: 0 };
+export const spread = (f, a) => { const d = FRAMES[f.frame]; return { ...d, ...(d.fit ? d.fit(a, f.frSize) : longer(d, beyond(f))) }; };
 export function mount(f, pw, ph) {
-  const d = f && FRAMES[f.frame]; if (!d) return null; const a = pw / ph, { outer, open } = d.fit ? d.fit(a, f.frSize) : d;
+  const d = f && FRAMES[f.frame]; if (!d) return null; const a = pw / ph, { outer, open } = spread(f, a);
   const turn = d.fit || d.up ? 0 : ((a >= 1) !== (open[2] >= open[3]) ? 1 : 0) ^ (f.frTurn ? 1 : 0), T = v => turn ? [v[1], v[0]] : v, [W, H] = T(outer), [x, y] = turn ? [open[1], outer[0] - open[0] - open[2]] : [open[0], open[1]], [w, h] = T([open[2], open[3]]);
   const o = w / h, z = Math.max(1, f.frZoom), vw = Math.min(1, o / a) / z, vh = Math.min(1, a / o) / z, x0 = .5 - vw / 2 + f.frX * (1 - vw) / 2, y0 = .5 - vh / 2 + f.frY * (1 - vh) / 2, sx = vw / w, sy = vh / h, tone = tonesOf(f.frame)[f.frTone] || tonesOf(f.frame)[d.dark ? 3 : 0], hs = d.holes || [0, 1, 0, 0, 0, 0], dark = tone[1][0] < .4;
   return { sheet: [x0 - x * sx, y0 - y * sy, W * sx, H * sy], room: [1 - vw, 1 - vh],
-    uni: { frame: d.kind, turned: turn, outer, opening: open, base: d.dark && !f.frTone ? tonesOf(f.frame)[3][1] : tone[1], back: tone[2], radius: d.r || (d.kind === 1 ? .008 : 0), sides: hs[0], holes: hs.slice(1, 5), shift: hs[5], gap: d.gap || 0, marks: d.marks || 0, gate: d.gate || 0, over: d.over || 0, printed: d.edge && f.frPrint !== 0 ? 1 : 0, ink: dark ? d.ink || (d.kind > 1 || f.frTone === 2 || isMono(words(f, d)) ? [.86, .85, .83] : [.93, .55, .2]) : d.kind > 1 && d.ink ? d.ink : tone[1].map(v => v * .2) } };
+    uni: { frame: d.kind, turned: turn, outer, opening: open, base: d.dark && !f.frTone ? tonesOf(f.frame)[3][1] : tone[1], back: tone[2], radius: d.r || (d.kind === 1 ? .008 : 0), sides: hs[0], holes: hs.slice(1, 5), shift: hs[5], gap: d.gap || 0, pitch: d.kind === 1 && d.gap && f.frRep ? open[2] + d.gap : 0, marks: d.marks || 0, gate: d.gate || 0, over: d.over || 0, printed: d.edge && f.frPrint !== 0 ? 1 : 0, ink: dark ? d.ink || (d.kind > 1 || f.frTone === 2 || isMono(words(f, d)) ? [.86, .85, .83] : [.93, .55, .2]) : d.kind > 1 && d.ink ? d.ink : tone[1].map(v => v * .2) } };
 }

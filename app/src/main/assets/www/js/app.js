@@ -600,6 +600,19 @@ const TYPES = { jpeg: ['JPG', 'Most common'], png: ['PNG', 'No loss'], webp: ['W
 const blobOf = (c, type, q) => new Promise((r, x) => c.toBlob(b => b ? r(b) : x(new Error('memory')), 'image/' + type, q / 100));
 const weight = b => b < 1e6 ? `${Math.max(1, Math.round(b / 1e3))} KB` : `${(b / 1e6).toFixed(b < 1e7 ? 1 : 0)} MB`;
 // The last choices are kept. A size larger than this photo falls back to full size: enlarging adds no detail.
+// The saving screen. A line of light passes down the picture, and below it the negative is still waiting. Only transforms move, so it stays smooth while the phone works.
+const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
+function developing(d) {
+  const shot = d.querySelector('.shot'), pic = d.querySelector('.print'), ctl = d.querySelector('.ctl'), before = pic.getBoundingClientRect(), img = d.querySelector('#done'); d.classList.add('busy');
+  ctl.innerHTML = '<div class="count"><b>0</b><i>%</i></div><p class="now" role="status"></p>'; d.querySelector('.bar').style.visibility = 'hidden';
+  pic.insertAdjacentHTML('beforeend', `<div class="neg"><img src="${img.src || thumb}" alt=""></div><div class="beam"></div>`); const neg = pic.querySelector('.neg'), inner = neg.firstChild, beam = pic.querySelector('.beam'), num = ctl.querySelector('b'), now = ctl.querySelector('.now');
+  const after = pic.getBoundingClientRect(); play(pic, [{ transform: `translate(${before.left + before.width / 2 - after.left - after.width / 2}px,${before.top + before.height / 2 - after.top - after.height / 2}px) scale(${before.width / after.width})` }, { transform: 'none' }], 460); play(ctl, [{ opacity: 0 }, { opacity: 1 }], 300); play(neg, [{ opacity: 0 }, { opacity: 1 }], 380);
+  let at = 0, from = 0, t0 = 0, ms = 1, raf = 0; const H = () => pic.offsetHeight, set = v => { neg.style.transform = `translateY(${v * 100}%)`; inner.style.transform = `translateY(${-v * 100}%)`; beam.style.transform = `translateY(${v * H()}px)`; num.textContent = Math.round(v * 100); };
+  const value = () => from + (at - from) * (k => 1 - (1 - k) ** 2)(Math.min(1, (performance.now() - t0) / ms)), tick = () => { set(value()); raf = performance.now() - t0 < ms ? requestAnimationFrame(tick) : 0; };
+  const to = (v, time = 620) => { from = value(); at = Math.max(at, v); t0 = performance.now(); ms = calm() ? 1 : time; if (!raf) raf = requestAnimationFrame(tick); }; set(0);
+  return { to, say: s => { now.textContent = s; }, done: () => new Promise(r => { to(1, 420); setTimeout(r, calm() ? 0 : 440); }),
+    finish(title, text, more) { cancelAnimationFrame(raf); neg.remove(); beam.remove(); const a = pic.getBoundingClientRect(); ctl.innerHTML = `<h2>${title}</h2><p>${text}</p>${more}`; d.classList.add('ok'); const b = pic.getBoundingClientRect(); play(pic, [{ transform: `translate(${a.left + a.width / 2 - b.left - b.width / 2}px,${a.top + a.height / 2 - b.top - b.height / 2}px) scale(${a.width / b.width})`, filter: 'brightness(1.7)' }, { transform: 'none', filter: 'none' }], 520); play(ctl, [{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], 360); } };
+}
 $('save').onclick = () => {
   const [pw, ph] = extent(), L = Math.max(pw, ph), least = Math.ceil(64 * L / Math.min(pw, ph)), now = shown(doc);
   const set = { size: 'full', long: 1350, type: 'jpeg', q: 92, ...keep.get('export', {}) }, side = { full: L, medium: 2048, small: 1080 };
@@ -622,27 +635,31 @@ $('save').onclick = () => {
     if (show.up) resheet(d, tall); show.up = 1; if (keepText !== 'w') q('#ow').value = w; if (keepText !== 'h') q('#oh').value = h;
     const r = q('#fine input'); r.style.setProperty('--p', (r.value - r.min) / (r.max - r.min) * 100 + '%'); q('#fine output').textContent = set.q; soon();
   };
-  dialog(`<h2>Save photo</h2><p id="sum"><span id="dims"></span><span id="kb"></span></p>
-    <h3>Size</h3><div class="pick">${sizes.map(([k, n]) => chip('size', k, n, k === 'custom' ? 'Your own' : side[k])).join('')}</div>
+  // The picture stays in view the whole time: first as it is, then as a negative that develops while the file is made.
+  dialog(`<div class="bar"><button class="o" data-v="no" aria-label="Close">${ic('close')}</button><span>Save photo</span></div>
+    <div class="shot"><div class="print" style="--ar:${pw / ph}"><img id="done" alt="Your finished photo"></div></div>
+    <div class="ctl"><p id="sum"><span id="dims"></span><span id="kb"></span></p><h3>Size</h3><div class="pick">${sizes.map(([k, n]) => chip('size', k, n, k === 'custom' ? 'Your own' : side[k])).join('')}</div>
     <div id="own"><label>Width<input id="ow" type="number" inputmode="numeric" enterkeyhint="done"></label><span>×</span><label>Height<input id="oh" type="number" inputmode="numeric" enterkeyhint="done"></label></div>
     <h3>Format</h3><div class="pick">${Object.entries(TYPES).map(([k, t]) => chip('type', k, ...t)).join('')}</div>
     <label id="fine" class="sl">Quality<output></output><input type="range" min="50" max="100" data-a="q" data-v="q" data-z="92" value="${set.q}"></label>`
-    + '<button class="plain" data-v="preset">Keep this edit as a preset</button>' + acts(['no', 'close', 'Cancel'], ['go', 'save', 'Save to gallery', 'Save to gallery']), async b => {
+    + `<div class="acts"><button data-v="preset">Keep as preset</button><button class="go" data-v="go">Save to gallery</button></div></div>`, async b => {
     const { a, v } = b.dataset;
     if (a === 'size') { size = set.size = v; typed = null; store(); return show(); }
     if (a === 'type') { set.type = v; store(); return show(); }
     if (v === 'no') return d.close(); if (v === 'preset') { d.close(); return savePreset(); }
     if (v !== 'go') return;
     const [w, h] = dims(); ++turn; clearTimeout(guess.t); pieces = null;
-    d.dataset.busy = 1; d.innerHTML = '<h2>Saving…</h2><progress max="1" value="0"></progress>'; d.onclick = d.oninput = d.onchange = null;
+    d.dataset.busy = 1; d.onclick = d.oninput = d.onchange = null; const kind = set.type === 'jpeg' ? 'JPG' : set.type === 'webp' ? 'WebP' : 'PNG', dev = developing(d);
     try {
-      const out = await eng.render(now, w, h, p => { const g = q('progress'); if (g) g.value = p * .9; });
-      const blob = await blobOf(out, set.type, set.q);
-      const ref = await device.save(blob, `Beamly_${stamp()}.${set.type === 'jpeg' ? 'jpg' : set.type}`, blob.type), url = URL.createObjectURL(blob); delete d.dataset.busy;
-      touch(2); dialog(`<h2>Saved</h2><img src="${url}" alt="Your finished photo"><p>${device.native ? 'It’s in your gallery, in the Beamly album.' : 'It’s in your downloads.'}<br><span>${w} × ${h} pixels, ${weight(blob.size)}</span></p>` + acts(...(device.canShare(ref) ? [['share', 'share', 'Share', 'Share']] : []), ['ok', 'done', 'Done', 'Done']), b => { if (b.dataset.v === 'share') device.share(ref, blob); else { d.close(); URL.revokeObjectURL(url); } }, 'sheet');
+      dev.say(`${w} × ${h} pixels`); const out = await eng.render(now, w, h, p => dev.to(p * .82));
+      dev.say(`Making the ${kind} file`); dev.to(.88); const blob = await blobOf(out, set.type, set.q);
+      dev.say('Putting it in your gallery'); dev.to(.95); const ref = await device.save(blob, `Beamly_${stamp()}.${set.type === 'jpeg' ? 'jpg' : set.type}`, blob.type); await dev.done(); delete d.dataset.busy; if (!d.open) d.showModal(); touch(2);
+      dev.finish(`<svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12.8l5 5L19.5 7"/></svg>Saved`, `${device.native ? 'In your gallery, in the Beamly album' : 'In your downloads'}<br>${w} × ${h} pixels, ${kind}, ${weight(blob.size)}`, acts(...(device.canShare(ref) ? [['share', 'share', 'Share', '']] : []), ['ok', 'done', 'Done', 'Done']));
+      d.onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.v === 'share') device.share(ref, blob); else d.close(); };
     } catch (x) { console.error(x); delete d.dataset.busy; dialog(`<h2>Couldn’t save</h2><p>${x.message === 'storage' ? 'Your phone may be out of storage. Free up some space and try again.' : 'Your phone ran out of memory. Close other apps, or choose a smaller size.'}</p>` + OK, (b, d) => d.close()); }
     draw();
-  }, 'sheet');
+  }, 'export');
+  picture(1000).then(u => { const n = q('#done'); if (n) { n.src = u; n.decode().catch(() => {}).then(() => n.closest('.print')?.classList.add('in')); } }).catch(console.warn);
   // Width and height stay linked, so the picture is never stretched.
   const type = (e, done) => {
     const i = e.target.id, n = Math.round(+e.target.value); if (i !== 'ow' && i !== 'oh') return;

@@ -148,8 +148,8 @@ uniform sampler2D under; uniform vec2 dir;
 void main(){ vec4 s = texture(under, uv) * .2042; s += (texture(under, uv + dir * 1.4118) + texture(under, uv - dir * 1.4118)) * .3094; s += (texture(under, uv + dir * 3.2941) + texture(under, uv - dir * 3.2941)) * .0885; o = s; }`;
 export const FILM = HEAD + `
 precision highp sampler3D;
-uniform sampler2D under, g0, g1, g2, g3, edge; uniform sampler3D lut;
-uniform float hasLut, lutN, hal, halSize, halHue, halWide, bloom, bloomSize, bloomWarm, bloomKeep, fg, fgSize, fgSoft, fgShadow, fgMid, fgHigh, fgCol, gauge, dust, hairs, scratch, dmgSize, seed, frame, frSoft, turned, radius, sides, shift, gap, marks, gate, over, printed;
+uniform sampler2D under, g0, g1, g2, g3, edge, next; uniform sampler3D lut;
+uniform float hasLut, lutN, hal, halSize, halHue, halWide, bloom, bloomSize, bloomWarm, bloomKeep, fg, fgSize, fgSoft, fgShadow, fgMid, fgHigh, fgCol, fgClump, halSat, gauge, seed, pitch, dmgAll, dmgSize, dmgMid, dust, dustSize, dustFine, dustDark, hairs, hairLen, hairCurl, hairThick, hairDark, scratch, scrLen, scrThick, scrBreak, scrTilt, scrCol, finger, fingerSize, stain, stainSize, stainHue, crack, crackSize, crackPatch, fold, worn, uneven, leak, leakSide, leakWide, leakHue, burn, burnSide, burnRough, frame, frSoft, turned, radius, sides, shift, gap, marks, gate, over, printed;
 uniform vec4 sheet, opening, holes; uniform vec2 outer; uniform vec3 base, back, ink;
 float cell(ivec2 i){ uvec2 q = uvec2(i + 32768) * uvec2(1597334677u, 3812015801u); uint n = (q.x ^ q.y) * 1597334677u; n ^= n >> 15; n *= 2246822519u; n ^= n >> 13; return float(n >> 8) / 16777215.; }
 float grid(vec2 p){ ivec2 i = ivec2(floor(p)); vec2 f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(cell(i), cell(i + ivec2(1, 0)), f.x), mix(cell(i + ivec2(0, 1)), cell(i + ivec2(1, 1)), f.x), f.y); }
@@ -164,8 +164,8 @@ float box(vec2 p, vec2 b, float r){ vec2 q = abs(p) - b + r; return length(max(q
 // Light printed these letters onto the film, so they glow a little and are never perfectly even.
 vec3 lettered(vec3 t, vec2 q){ if (printed < .5) return t; vec2 p = q / outer; float m = smoothstep(.12, .82, texture(edge, p).r), g = textureLod(edge, p, 3.5).r; m *= .84 + .16 * grid(q * 5.); vec3 k = mix(t, ink, m * .94); return luma(ink) > luma(base) ? k + ink * g * .16 * (1. - m) : k; }
 // q is a place on the frame, in its own units. e is the size of one screen pixel there.
-vec3 framed(vec3 c, vec2 q, float e){
-  float U = min(opening.z, opening.w), kind = frame, fuzz = (grid(q / U * 34.) - .5) * .022 + (grid(q / U * 130. + 9.) - .5) * .008; vec2 m = q - opening.xy - opening.zw * .5, b = opening.zw * .5; float d = box(m, b, radius * U);
+vec3 framed(vec3 c, vec2 q, float e, float kk){
+  float U = min(opening.z, opening.w), kind = frame, fuzz = (grid(q / U * 34.) - .5) * .022 + (grid(q / U * 130. + 9.) - .5) * .008; vec2 m = q - opening.xy - opening.zw * .5 - vec2(kk * pitch, 0.), b = opening.zw * .5; float d = box(m, b, radius * U);
   if (kind < 1.5) { // film: its base, the pictures next to it, writing along the edge, holes
     if (gate > .5 && gate < 1.5) { vec2 v = vec2(-m.x - b.x, abs(abs(m.y) - 2.4)); d = min(d, max(-v.x - .5, v.y * .8 + v.x * .62 - .78)); } // two notches cut in the left side, 3/16 inch apart
     else if (gate > 1.5 && gate < 2.5) { d += (grid(q / U * 3.1 + 5.) - .5) * .034 * U; vec2 v = m / b; c *= 1. - .62 * smoothstep(.55, 1.45, length(v)); }
@@ -173,7 +173,7 @@ vec3 framed(vec3 c, vec2 q, float e){
     else if (gate > 4.5) { float dome = length((m - vec2(0., b.y * .38)) * vec2(1., .985)) - b.x * .985; d = max(d, dome); c *= 1. - .35 * smoothstep(-.16 * U, 0., dome); }
     else if (gate > 3.5) { vec2 v = vec2(b.x + m.x, b.y + m.y); d = max(d, 1.1 - length(v - vec2(5., -.2))); d = max(d, 1.1 - length(v - vec2(9., -.2))); }
     d += fuzz * U * frSoft * (gap > 0. ? .5 : 1.); vec3 t = base * (.96 + .08 * grid(q / U * 90.)); float f = e + .035 * U * frSoft * frSoft;
-    if (gap > 0.) { float n = min(box(m - vec2(opening.z + gap, 0.), b, radius * U), box(m + vec2(opening.z + gap, 0.), b, radius * U)); t = mix(mix(vec3(.13, .12, .115), base * .8, .35) * (.7 + .6 * grid(q / U * 5. + 40.)), t, smoothstep(-e, e, n)); }
+    if (gap > 0. && pitch < .01) { float n = min(box(m - vec2(opening.z + gap, 0.), b, radius * U), box(m + vec2(opening.z + gap, 0.), b, radius * U)); t = mix(mix(vec3(.13, .12, .115), base * .8, .35) * (.7 + .6 * grid(q / U * 5. + 40.)), t, smoothstep(-e, e, n)); }
     if (marks > .5) { float big = marks > 3.5 ? 1.5 : 1.; for (int n = 0; n < 4; n++) { vec2 h = vec2(q.x - outer.x + 9. + float(n) * 4.6 * big, q.y); if (n == 3 && marks < 3.5) break; t = mix(back, t, smoothstep(-e, e, n == 1 || n == 3 ? box(h, vec2(1.5, 1.6) * big, .2) : length(h) - 1.7 * big)); } }
     if (over < .5) t = lettered(t, q);
     c = mix(c, t, smoothstep(-f, f * .4, d)); if (over > .5) c = lettered(c, q);
@@ -234,15 +234,65 @@ vec3 framed(vec3 c, vec2 q, float e){
   if (kind > 6.5) { float g = abs(box(m, b + .09 * U, radius * U * 1.6)); r *= 1. - .1 * (1. - smoothstep(.004 * U, .012 * U, g)); float o = box(q - outer * .5, outer * .5 - .02 * U, .1 * U); r = mix(r, back, smoothstep(-e, e, o)); }
   return mix(c, r, smoothstep(-e, e, d));
 }
+float line(float d, float w, float px){ return (1. - smoothstep(w, w + px * 1.15 + .00015, d)) * min(1., (w * 2. + px * .5) / px); } // thinner than a pixel means fainter, not broken
+// Everything that can happen to film and prints. p: place, the long side is 1. at: the same, both sides 1. sd: which arrangement.
+vec3 marked(vec3 c, vec2 p, vec2 at, float px, float sd){
+  if (dmgAll <= 0.) return c; vec3 c0 = c; vec2 S = size / max(size.x, size.y); float big = mix(.55, 1.95, dmgSize); int sn = int(sd);
+  if (uneven > 0.) { float n = grid(p * 2.1 / big + sd) * .62 + grid(p * 5.3 / big + sd * 1.7) * .38 - .5; c *= 1. + n * uneven * .75; c += vec3(.075, -.012, .055) * n * uneven + vec3(.07, .055, .035) * uneven * (.4 + n); }
+  if (stain > 0.) for (int k = 0; k < 6; k++) if (float(k) < stain * 6. + .5) { // water dries from the middle and leaves its dirt at the edge
+    ivec2 z = ivec2(k * 23 + sn * 41, 311 + k); vec2 d = p - vec2(cell(z), cell(z + 3)) * S; float R = mix(.05, .24, cell(z + 9)) * mix(.4, 1.7, stainSize) * mix(.7, 1.3, dmgSize), r = length(d) + (grid(p * 9. / big + float(k) * 7.) - .5) * R * .55 + (grid(p * 31. + float(k)) - .5) * R * .12, in1 = 1. - smoothstep(R - px, R + px * 2., r);
+    if (in1 > 0.) { float rim = exp(-(R - r) / (R * .035 + .0006)) + .4 * exp(-abs(R * .8 - r) / (R * .03 + .0006)); vec3 dirt = mix(vec3(1.), hue(mix(.02, .8, stainHue)) * .55 + .22, .75); c = mix(c, c * dirt + vec3(.05, .04, .025), in1 * .3 * (.5 + .5 * stain)); c *= 1. - (1. - dirt * .55) * min(rim, 1.) * in1 * (.3 + .55 * stain); }
+  }
+  if (crack > 0.) { // the picture layer has dried out and split
+    float n = mix(58., 12., crackSize) / mix(.8, 1.3, dmgSize); vec2 g = p * n + sd * 3.7 + (vec2(grid(p * n * 1.7), grid(p * n * 1.7 + 40.)) - .5) * .5, b = floor(g); float f1 = 9., f2 = 9.;
+    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { ivec2 i = ivec2(b) + ivec2(x, y); vec2 v = b + vec2(x, y) + vec2(cell(i), cell(i + 77)) - g; float d = dot(v, v); if (d < f1) { f2 = f1; f1 = d; } else if (d < f2) f2 = d; }
+    float d = (sqrt(f2) - sqrt(f1)) / n * 1.15, here = smoothstep(1. - crack * 1.15, 1.25 - crack, mix(1., grid(p * 3.1 + sd * 2.), crackPatch)), w = .0009 * here * mix(.6, 1.6, dmgSize);
+    c *= 1. - .3 * here * exp(-d / (.0025 + px)); c = mix(c, vec3(.9, .87, .8), line(d, w * (.1 + 1.5 * pow(grid(p * n * .7 + 9.), 2.)), px) * here * .85);
+  }
+  if (fold > 0.) for (int k = 0; k < 4; k++) if (float(k) < fold * 4. - .01) { // paper fibres show where it was bent
+    ivec2 z = ivec2(k * 31 + sn * 53, 701 + k); float t = (k % 2 == 0 ? 0. : 1.5708) + (cell(z) - .5) * .34; vec2 dir = vec2(cos(t), sin(t)), nn = vec2(-dir.y, dir.x), o0 = S * (.5 + (vec2(cell(z + 5), cell(z + 8)) - .5) * .62); float d = dot(p - o0, nn) + (grid(vec2(dot(p, dir) * 14., float(k) * 9.)) - .5) * .004, al = dot(p, dir);
+    c *= 1. + sign(d) * .13 * exp(-abs(d) / .02); float wear = smoothstep(.3, .75, grid(vec2(al * 60., float(k) * 5. + 2.)) * .6 + grid(p * 160.) * .4); c = mix(c, vec3(.93, .91, .86), line(abs(d), .0011 * big * (.3 + wear), px) * mix(.35, .95, wear));
+    c = mix(c, vec3(.93, .91, .86), exp(-abs(d) / (.0045 * big)) * step(.66, grid(p * 210.)) * .55);
+  }
+  if (worn > 0.) { vec2 b = min(at, 1. - at) * S; float d = min(b.x, b.y), co = length(max(.09 - b, 0.)), n = grid(p * 11. + sd) * .5 + grid(p * 37. + sd) * .2 + grid(p * 120.) * .16 + grid(p * 330.) * .14, k = (worn * .034 * big + co * worn * .8) * (n * 1.7 - .25) - d; float m = smoothstep(-px, px * 2. + .0012, k); c = mix(c, c * .82 + .13, smoothstep(-.02, 0., k) * worn * .6); c = mix(c, vec3(.93, .9, .84) * (.94 + .09 * grid(p * 180.)), m); }
+  if (finger > 0.) for (int k = 0; k < 4; k++) if (float(k) < finger * 4. - .01) {
+    ivec2 z = ivec2(k * 47 + sn * 19, 907 + k); vec2 d = p - (vec2(cell(z), cell(z + 4)) * .8 + .1) * S; float t = (cell(z + 6) - .5) * 1.8, R = mix(.045, .15, fingerSize) * mix(.8, 1.25, dmgSize); d = mat2(cos(t), -sin(t), sin(t), cos(t)) * d / R; if (abs(d.x) < 1.2 && abs(d.y) < 1.5) {
+      vec2 u = vec2(d.x, d.y * .72 + d.x * d.x * .28); float body = 1. - smoothstep(.62, .98, length(vec2(d.x * 1.12, d.y * .82)) + (grid(d * 3. + float(k) * 5.) - .5) * .35), r = length(u - vec2(.04, .12)) + (grid(d * 2.2 + float(k) * 3.) - .5) * .16; float seen = smoothstep(2.4, .8, px / R * 13. * 3.1), ridge = mix(.45, smoothstep(.2, .75, .5 + .5 * sin(r * 13. * 6.283)), seen); float print = body * ridge * (.35 + .65 * grid(d * 7. + 20.)); c = mix(c, c * .86 + .17, print * .75); }
+  }
+  if (leak > 0.) { // light got in at the side of the camera
+    float t = leakSide * 6.28318; vec2 dir = vec2(cos(t), sin(t)), q = at - .5; float edge = .5 * (abs(dir.x) + abs(dir.y)), d = edge + dot(q, dir), al = dot(q, vec2(-dir.y, dir.x)); float w = mix(.08, .75, leakWide) * (.55 + .9 * grid(vec2(al * 3.1, sd * 1.3)) * .8 + .25 * grid(vec2(al * 9., sd)));
+    float k = exp(-d / (w * .42)) * (1. - smoothstep(w * .8, w * 1.5, d)); vec3 g = hue(leakHue) * k * 1.5 + hue(leakHue + .045) * k * k * 1.1 + vec3(1., .93, .75) * pow(k, 5.) * .9; c = 1. - (1. - c) * exp(-g * leak * 1.7);
+  }
+  if (burn > 0.) { // the first or last picture on the roll, half lit while loading
+    float t = burnSide * 6.28318; vec2 dir = vec2(cos(t), sin(t)), q = at - .5; float edge = .5 * (abs(dir.x) + abs(dir.y)), d = edge + dot(q, dir), al = dot(q, vec2(-dir.y, dir.x)), w = burn * .72 + ((grid(vec2(al * 4., sd)) - .5) * .5 + (grid(vec2(al * 17., sd + 4.)) - .5) * .22 + (grid(vec2(al * 60., sd + 9.)) - .5) * .03) * burnRough * .5 * min(1., burn * 4.);
+    c = 1. - (1. - c) * (1. - vec3(1., .42, .1) * .9 * exp(-max(d - w, 0.) / .045)); c = mix(c, vec3(1., .8, .45), smoothstep(.02, -.03, d - w)); c = mix(c, vec3(1., .975, .92), smoothstep(-.015, -.09, d - w));
+  }
+  if (dust > 0.) for (int k = 0; k < 4; k++) { // specks have corners, and small ones are far more common
+    float n = k == 0 ? 8. : k == 1 ? 19. : k == 2 ? 43. : 96.; vec2 g = p * n + float(k) * 13. + sd * 7.13; ivec2 z = ivec2(floor(g)) + sn * 131; float h = cell(z), much = k == 0 ? .12 : k == 1 ? .22 : k == 2 ? .15 + .3 * dustFine : .55 * dustFine;
+    if (h > 1. - dust * much) { vec2 q = fract(g) - vec2(cell(z + 57), cell(z + 91)) * .6 - .2; float a = atan(q.y, q.x), r = mix(.018, .11, pow(cell(z + 23), 2.5)) * big * mix(.6, 1.8, dustSize) * (.5 + grid(vec2(cos(a), sin(a)) * 2.6 + h * 90.)), t = cell(z + 7) * 3.14; q = mat2(cos(t), -sin(t), sin(t), cos(t)) * q; float d = length(q * vec2(1., mix(1., 2.4, cell(z + 9)))), v = (1. - smoothstep(r - px * n * .5, r + px * n * .8 + .006, d)) * min(1., r / (px * n) + .15); bool dark = cell(z + 3) < dustDark; c = mix(c, dark ? c * .12 : vec3(.95, .945, .92), v * mix(.45, .97, cell(z + 11))); }
+  }
+  if (hairs > 0.) for (int k = 0; k < 14; k++) if (float(k) < hairs * 14. - .01) { // a hair is one long, easy bend, thinner at its ends
+    ivec2 z = ivec2(k * 17 + sn * 71, 5 + k); float len = mix(.03, .34, hairLen) * mix(.55, 1.45, cell(z + 13)) * mix(.75, 1.35, dmgSize), hlf = clamp(mix(.12, 3.4, hairCurl) * mix(.3, 1.2, cell(z + 21)), .08, 3.05), R = len / (2. * hlf), t = cell(z + 9) * 6.283; vec2 o0 = vec2(cell(z), cell(z + 3)) * S - vec2(cos(t), sin(t)) * R, d = p - o0; float rr = length(d);
+    if (abs(rr - R) < len * .3 + .004) { float a = mod(atan(d.y, d.x) - t + 9.42478, 6.28318) - 3.14159, u = a / hlf, wob = (sin(u * 1.9 + cell(z + 41) * 6.3) * .075 + sin(u * 3.7 + cell(z + 43) * 6.3) * .03 * cell(z + 47) + sin(u * 8.3 + cell(z + 53) * 6.3) * .006) * len, w = mix(.00028, .0016, hairThick) * mix(.7, 1.3, cell(z + 29)) * (1. - .75 * u * u), e = abs(rr - R - wob * (1. - u * u * .3));
+      if (abs(u) < 1.) { bool dark = cell(z + 33) < hairDark; float v = line(e, w, px); c = mix(c, dark ? c * .1 : vec3(.95, .94, .91), v * mix(.6, .95, cell(z + 37))); } }
+  }
+  if (scratch > 0.) for (int k = 0; k < 18; k++) if (float(k) < scratch * 18. - .01) { // some are deep, most only touch the surface. They wander a little and often come in pairs
+    ivec2 z = ivec2(k * 29 + sn * 37, 77 + k); float t = scrTilt * .9 + (cell(z + 2) - .5) * .03; vec2 q = p - S * .5; q = vec2(q.x * cos(t) + q.y * sin(t), q.y * cos(t) - q.x * sin(t)); float x = (cell(z) - .5) * (S.x + abs(scrTilt) * .5), y0 = (cell(z + 5) - .5) * S.y, len = mix(.08, 2.2, scrLen * scrLen) * mix(.4, 1.3, cell(z + 8)), deep = pow(cell(z + 15), 2.2), w = mix(.0002, .0012, scrThick) * mix(.5, 1.5, deep) * mix(.7, 1.4, dmgSize);
+    float dx = abs(q.x - x - (grid(vec2(q.y * 3.2, float(k) * 7.)) - .5) * .007 - (grid(vec2(q.y * 19., float(k) * 3.)) - .5) * .0009); if (cell(z + 25) > .62) dx = min(dx, abs(dx - .0045 * (.5 + cell(z + 27)))); if (dx < .004) { float al = abs(q.y - y0) / (len * .5), run = grid(vec2(q.y * 13. + 5., float(k) * 11.)) * .65 + grid(vec2(q.y * 47., float(k) * 5.)) * .35, on = mix(1., smoothstep(scrBreak * .62, scrBreak * .62 + .16, run), step(.01, scrBreak)); // breaks have soft ends and uneven lengths
+      float v = line(dx, w * (.6 + .8 * run), px) * (1. - smoothstep(.7, 1., al)) * on; c = mix(c, cell(z + 19) < scrCol ? (deep > .4 ? vec3(.55, .9, .6) : vec3(.45, .72, .95)) : vec3(.95, .955, .92), v * mix(.28, .95, deep)); }
+  }
+  float keep = dmgMid * (1. - smoothstep(.35, .95, length((at - .5) * 2.))); return mix(c0, c, dmgAll * (1. - keep));
+}
 void main(){
-  float L = max(size.x, size.y); vec2 p = uv * size / L; float px = max(length(dFdx(p)), length(dFdy(p))); // the long side is 1
-  vec2 q = (uv - sheet.xy) / sheet.zw; if (turned > .5) q = vec2(1. - q.y, q.x); q *= outer; float fq = max(length(dFdx(q)), length(dFdy(q)));
-  vec3 c = texelFetch(under, ivec2(gl_FragCoord.xy), 0).rgb; o = vec4(c, 1.); bool in_ = uv.x >= 0. && uv.y >= 0. && uv.x <= 1. && uv.y <= 1.; if (!in_ && frame < .5) return;
+  float L = max(size.x, size.y); vec2 p = uv * size / L; float px = max(length(dFdx(p)), length(dFdy(p))), kk = 0.; // the long side is 1
+  vec2 q = (uv - sheet.xy) / sheet.zw; if (turned > .5) q = vec2(1. - q.y, q.x); q *= outer; float fq = max(length(dFdx(q)), length(dFdy(q))); vec2 at = uv;
+  if (pitch > 0.) { kk = floor((q.x - opening.x - opening.z * .5) / pitch + .5); if (turned > .5) at.y += kk * pitch / outer.x * sheet.w; else at.x -= kk * pitch / outer.x * sheet.z; p = at * size / L; } // the same picture again, on both sides
+  vec3 c = kk == 0. ? texelFetch(under, ivec2(gl_FragCoord.xy), 0).rgb : textureLod(next, at, 0.).rgb; o = vec4(c, 1.); bool in_ = at.x >= 0. && at.y >= 0. && at.x <= 1. && at.y <= 1.; if (!in_ && frame < .5) return;
   if (in_) {
   if (hal > 0. || bloom > 0.) {
-    vec4 a = big(g0, uv), b = big(g1, uv), d = big(g2, uv), e = big(g3, uv);
+    vec4 a = big(g0, at), b = big(g1, at), d = big(g2, at), e = big(g3, at);
     if (hal > 0.) { // light bounces off the back of the film and comes back red around bright edges, not on them
-      float s = halSize * 2., n = s < 1. ? mix(a.a, b.a, s) : mix(b.a, d.a, s - 1.), here = smoothstep(.3, .95, luma(c)); vec3 t = mix(hue(halHue), vec3(1.), .06);
+      float s = halSize * 2., n = s < 1. ? mix(a.a, b.a, s) : mix(b.a, d.a, s - 1.), here = smoothstep(.3, .95, luma(c)); vec3 t = mix(vec3(1.), hue(halHue), halSat);
       n = 1. - exp(-n * 3.2); vec3 h = t * n * (1. - here * .85) * .95 + t * (1. - exp(-mix(d.a, e.a, .6) * 4.)) * halWide * .42 * (1. - here * .5); c = 1. - (1. - c) * (1. - clamp(h * hal * .85, 0., .95));
     }
     if (bloom > 0.) {
@@ -252,25 +302,14 @@ void main(){
   }
   if (hasLut > 0.) c = texture(lut, clamp(c, 0., 1.) * (lutN - 1.) / lutN + .5 / lutN).rgb;
   if (fg > 0.) {
-    float n = gauge < .5 ? 520. : gauge < 1.5 ? 900. : gauge < 2.5 ? 1500. : 2600.; n *= exp2((.5 - fgSize) * 1.8); vec2 q = p * n;
+    float n = gauge < .5 ? 520. : gauge < 1.5 ? 900. : gauge < 2.5 ? 1500. : 2600.; n *= exp2((.5 - fgSize) * 1.8); vec2 q = p * n + kk * 571.;
     float foot = px * n, fine = min(1., 1.35 / max(foot, .001)), y = luma(c); // seen from far away grain evens out
     float w = mix(mix(fgShadow, fgMid, smoothstep(.05, .45, y)), fgHigh, smoothstep(.5, .95, y)), g = grainy(q, fgSoft); vec3 k = vec3(grainy(q + 211., fgSoft), grainy(q + 431., fgSoft), grainy(q + 673., fgSoft));
-    vec3 t = mix(vec3(g), k, fgCol * .75) * mix(1., .7, fgSoft) * (gauge < .5 ? 1.25 : gauge < 1.5 ? 1.1 : 1.); c += t * fg * w * fine * .62 * (.22 + 1.6 * sqrt(max(y, 0.)) * (1. - y * .75));
+    vec3 t = mix(vec3(g), k, fgCol * .75) * mix(1., .7, fgSoft) * (gauge < .5 ? 1.25 : gauge < 1.5 ? 1.1 : 1.); t *= 1. + fgClump * 2.4 * (grid(q * .085) - .42); c += t * fg * w * fine * .62 * (.22 + 1.6 * sqrt(max(y, 0.)) * (1. - y * .75));
   }
-  if (dust > 0.) for (int k = 0; k < 3; k++) {
-    float n = k == 0 ? 9. : k == 1 ? 22. : 48.; vec2 g = p * n + float(k) * 13. + seed * 7.13, q; ivec2 i = ivec2(floor(g)), z = i + int(seed) * 131;
-    float h = cell(z); if (h > 1. - dust * (k == 0 ? .16 : .3)) { vec2 at = vec2(cell(z + 57), cell(z + 91)) * .6 + .2; q = fract(g) - at; float a = atan(q.y, q.x), r = mix(.015, .1, pow(cell(z + 23), 2.)) * mix(.6, 1.9, dmgSize) * (.65 + .7 * grid(vec2(cos(a), sin(a)) * 1.7 + h * 90.)); vec2 e = vec2(1., mix(.45, 1., cell(z + 7))); float v = 1. - smoothstep(r - px * n * .5, r + px * n + .012, length(q / e)); c = mix(c, cell(z + 3) > .3 ? vec3(.96, .95, .92) : vec3(.05), v * mix(.5, .95, cell(z + 11))); }
+  c = marked(c, p, at, px, seed + kk * 37.);
   }
-  if (hairs > 0.) for (int k = 0; k < 10; k++) if (float(k) < hairs * 10. + .5) {
-    ivec2 z = ivec2(k * 17 + int(seed) * 71, 5 + k); vec2 at = vec2(cell(z), cell(z + 3)) * size / L; float t = cell(z + 9) * 6.283, R = mix(.02, .09, cell(z + 13)) * mix(.6, 1.8, dmgSize), span = mix(.5, 2.1, cell(z + 21)); vec2 d = p - at; float a = atan(d.y, d.x), wob = (grid(vec2(a * 2.3 + float(k) * 9., 3.)) - .5) * R * .8, da = abs(mod(a - t + 9.42478, 6.28318) - 3.14159), w = mix(.0004, .0009, cell(z + 29)) * mix(.7, 1.6, dmgSize);
-    float v = (1. - smoothstep(w, w + px * 1.2 + .0003, abs(length(d) - R - wob))) * (1. - smoothstep(span, span + .12, da)); c = mix(c, cell(z + 33) > .35 ? vec3(.94, .93, .9) : vec3(.06), v * .85);
-  }
-  if (scratch > 0.) for (int k = 0; k < 12; k++) if (float(k) < scratch * 12. + .5) {
-    ivec2 z = ivec2(k * 29 + int(seed) * 37, 77 + k); float x = cell(z) * size.x / L, y0 = cell(z + 5), len = mix(.12, 1.1, cell(z + 8)), w = mix(.0004, .0011, cell(z + 11)) * mix(.7, 1.8, dmgSize); float dx = abs(p.x - x - (grid(vec2(p.y * 5., float(k) * 7.)) - .5) * .004);
-    float v = (1. - smoothstep(w, w + px * 1.2 + .0002, dx)) * smoothstep(.0, .05, uv.y - y0 + len * .5) * smoothstep(.0, .05, y0 + len * .5 - uv.y) * smoothstep(.25, .5, grid(vec2(p.y * 38., float(k) * 3.))); c = mix(c, cell(z + 19) > .4 ? vec3(.95, .97, .9) : vec3(.5, .85, .55), v * .75);
-  }
-  }
-  if (frame > .5) c = framed(c, q, fq);
+  if (frame > .5) c = framed(c, q, fq, kk);
   o = vec4(clamp(c + (hash(uv * 733. + .11) - .5) / 255., 0., 1.), 1.);
 }`;
 

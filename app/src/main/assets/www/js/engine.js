@@ -1,7 +1,7 @@
 // Draws the photo, its adjustments and every layer with WebGL 2.
 import { EFFECTS } from './effects.js';
 import { VERT, CLEAN, BASE, EFFECT, LIGHT, GLOW, BLUR, FILM, SHOW } from './shaders.js';
-import { mount, WHOLE, FRAMES } from './frames.js';
+import { mount, spread, WHOLE, FRAMES } from './frames.js';
 import { print, FONTS } from './edge.js';
 import { names, words } from './names.js';
 import { ZERO, guide, curved, curveTable, filmOn, lutOn, lutKey, cube, hue3, used, MIX, GRADE } from './grade.js';
@@ -33,13 +33,13 @@ export class Engine {
     const dbg = gl.getExtension('WEBGL_debug_renderer_info');
     this.info = { gpu: String(gl.getParameter(dbg ? dbg.UNMASKED_RENDERER_WEBGL : gl.RENDERER)), max: gl.getParameter(gl.MAX_TEXTURE_SIZE), photo: '' };
     this.white = this.texture(); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255]));
-    this.masks = new WeakMap(); this.photo = null; this.mini = null;
+    this.masks = new WeakMap(); this.photo = null; this.mini = this.nextB = null;
     this.deep = !!gl.getExtension('EXT_color_buffer_float') || !!gl.getExtension('EXT_color_buffer_half_float'); this.pyramid = null; this.maps = {}; this.curveOf = this.lutOf = null; this.watch = 0;
     this.maps.guide = this.table(1, 1, new Float32Array([0, .5, 0, 0])); this.air = [1, 1, 1];
   }
 
   // Drops what earlier drawings left to reuse.
-  forget() { for (const s of [this.shot, this.halo]) { s.kept = 0; s.keys = null; } this.glowOf = this.miniOf = ''; this.late = false; }
+  forget() { for (const s of [this.shot, this.halo]) { s.kept = 0; s.keys = null; } this.glowOf = this.miniOf = this.nextOf = ''; this.late = false; }
   stamp(o) { if (!o) return 0; this.stamps ||= new WeakMap(); let n = this.stamps.get(o); if (!n) this.stamps.set(o, n = this.stampN = (this.stampN || 0) + 1); return n; }
   // Readies the next drawing step nobody has used yet, so the first use doesn't stall. True while there are more.
   warm() { const k = Object.keys(SRC).find(k => !this.prog[k]); if (k && !this.lost) this.prog[k] = this.program(SRC[k]); return !!k; }
@@ -69,7 +69,7 @@ export class Engine {
     return (this.fontsIn || '') + (names.on ? 'b' : '');
   }
   edge(f) {
-    let d = FRAMES[f.frame]; if (!d?.edge) return null; if (d.fit) d = { ...d, ...d.fit(this.w / this.h, f.frSize) }; this.edges ||= new Map(); const k = [f.frame, words(f, d), f.frNum, this.fontsIn, d.outer].join('|'), gl = this.gl; let t = this.edges.get(k);
+    let d = FRAMES[f.frame]; if (!d?.edge) return null; d = spread(f, this.w / this.h); this.edges ||= new Map(); const k = [f.frame, words(f, d), f.frNum, this.fontsIn, d.outer].join('|'), gl = this.gl; let t = this.edges.get(k);
     if (!t) { t = this.texture(null, true); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, print(d, f)); gl.generateMipmap(gl.TEXTURE_2D); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); } else this.edges.delete(k);
     this.edges.set(k, t); if (this.edges.size > 4) { const [q, old] = this.edges.entries().next().value; this.edges.delete(q); gl.deleteTexture(old); } return t;
   }
@@ -259,6 +259,14 @@ export class Engine {
     this.mini = [this.buf, this.bw, this.bh]; [this.buf, this.bw, this.bh] = big; return this.miniT = t;
   }
 
+  // The whole picture as it goes into the film stage, for the frames next to it on the strip. Only as fine as it will be seen.
+  nextTo(doc, region, get, key, live) {
+    const want = Math.max(this.bw / region[2], this.bh / region[3]), N = Math.min(live ? 1024 : 2048, Math.max(256, 2 ** Math.ceil(Math.log2(want)))), k = N / Math.max(this.w, this.h), of = N + key; if (this.nextOf === of) return this.nextT; this.nextOf = of;
+    const big = [this.buf, this.bw, this.bh]; [this.buf, this.bw, this.bh] = this.nextB || [null, 0, 0];
+    try { this.resize(Math.max(8, Math.round(this.w * k)), Math.max(8, Math.round(this.h * k))); this.nextT = this.buf[this.compose({ ...doc, film: null }, [0, 0, 1, 1], -1, get, 24)].t; } finally { this.nextB = [this.buf, this.bw, this.bh]; [this.buf, this.bw, this.bh] = big; }
+    return this.nextT;
+  }
+
   // The drawing steps, bottom to top, each with a key that changes whenever its result would.
   steps(doc, region, flip, get, steps = 72, small = false, few = 0) {
     const a = this.tune(doc.adj), clean = CLEANS.some(k => a[k]), l = [], add = (key, run) => l.push({ key, run }); let room = 0;
@@ -285,7 +293,8 @@ export class Engine {
       const f = doc.film, below = l.map(s => s.key).join('|') + f.halFrom + '/' + f.bloomFrom;
       add('f' + JSON.stringify(f) + this.fast + (f.frame ? this.letters() : ''), (under, out) => {
         const g = f.hal || f.bloom ? this.glow(doc, get, below) : [], has = this.lut(f, this.fast); if (!this.maps.lut) this.keepMap('lut', this.table(2, 2, new Float32Array(32), 2));
-        this.pass('FILM', out, region, flip, { ...f, frame: 0, outer: [1, 1], ...mount(f, this.w, this.h)?.uni, sheet: this.sheet(doc), hasLut: has, lutN: this.lutN || 2 }, { under, edge: this.edge(f), lut: this.maps.lut, g0: g[0], g1: g[1], g2: g[2], g3: g[3] });
+        const M = mount(f, this.w, this.h)?.uni, next = M?.pitch ? this.nextTo(doc, region, get, l.slice(0, l.length - 1).map(s => s.key.replace(/^(c|b)[01]/, '$1')).join('|'), steps > 0) : this.white;
+        this.pass('FILM', out, region, flip, { ...f, frame: 0, outer: [1, 1], ...M, sheet: this.sheet(doc), hasLut: has, lutN: this.lutN || 2 }, { under, next, edge: this.edge(f), lut: this.maps.lut, g0: g[0], g1: g[1], g2: g[2], g3: g[3] });
       });
     }
     return l;

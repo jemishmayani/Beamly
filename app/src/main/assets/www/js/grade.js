@@ -26,23 +26,36 @@ export const used = (o, zero, keys = Object.keys(zero)) => !!o && keys.some(k =>
 
 // ---------- film ----------
 export const FILM = {
-  stock: [['>amount', 'Strength', 0, 1, 1], ['push', 'Push or pull', -1, 1, 0]],
+  stock: [['>amount', 'Strength', 0, 1, 1], ['push', 'Push or pull', -1, 1, 0], ['daylamp', 'Light balance', -1, 1, 0], ['age', 'Expired', 0, 1, 0], ['>ageCol', 'Colour shift', -1, 1, .4]],
   develop: [['devContrast', 'Contrast', -1, 1, 0], ['separation', 'Separation', -1, 1, 0], ['boost', 'Colour boost', -1, 1, 0], ['black', 'Black point', -1, 1, 0], ['white', 'White point', -1, 1, 0],
-    ['comp', 'Compression', 0, 1, 0], ['>compRange', 'Starts at', 0, 1, .5], ['>compWhite', 'White level', 0, 1, 1], ['>compCol', 'Keep colour', 0, 1, .4]],
-  print: [['pExp', 'Exposure', -1, 1, 0], ['pContrast', 'Contrast', -1, 1, 0], ['pDense', 'Colour density', -1, 1, 0], ['cyan', 'Cyan / red', -1, 1, 0], ['magenta', 'Pink / green', -1, 1, 0], ['yellow', 'Yellow / blue', -1, 1, 0], ['toning', 'Toning', 0, 1, 0], ['>toneHue', 'Toning colour', 0, 1, .09]],
-  halation: [['hal', 'Halation', 0, 1, 0], ['>halSize', 'Size', 0, 1, .35], ['>halFrom', 'Bright parts', 0, 1, .5], ['>halHue', 'Colour', 0, .17, .035], ['>halWide', 'Wide glow', 0, 1, .3]],
+    ['comp', 'Compression', 0, 1, 0], ['>compRange', 'Starts at', 0, 1, .5], ['>compWhite', 'White level', 0, 1, 1], ['>compCol', 'Keep colour', 0, 1, .4],
+    ['toe', 'Shadows', -1, 1, 0], ['shoulder', 'Highlights', -1, 1, 0], ['shTint', 'Shadows', 0, 1, 0], ['>shHue', 'Colour', 0, 1, .55], ['hiTint', 'Highlights', 0, 1, 0], ['>hiHue', 'Colour', 0, 1, .11],
+    ['layR', 'Red layer', -1, 1, 0], ['offR', 'Red density', -1, 1, 0], ['layG', 'Green layer', -1, 1, 0], ['offG', 'Green density', -1, 1, 0], ['layB', 'Blue layer', -1, 1, 0], ['offB', 'Blue density', -1, 1, 0]],
+  print: [['pExp', 'Exposure', -1, 1, 0], ['pContrast', 'Contrast', -1, 1, 0], ['pDense', 'Colour density', -1, 1, 0], ['cyan', 'Cyan / red', -1, 1, 0], ['magenta', 'Pink / green', -1, 1, 0], ['yellow', 'Yellow / blue', -1, 1, 0], ['pBlack', 'Softer black', 0, 1, 0], ['pPaper', 'Paper warmth', -1, 1, 0], ['toning', 'Toning', 0, 1, 0], ['>toneHue', 'Toning colour', 0, 1, .09]],
+  halation: [['hal', 'Halation', 0, 1, 0], ['>halSize', 'Size', 0, 1, .35], ['>halFrom', 'Bright parts', 0, 1, .5], ['>halHue', 'Colour', 0, .17, .035], ['>halWide', 'Wide glow', 0, 1, .3], ['>halSat', 'Strength', 0, 1, .94]],
   bloom: [['bloom', 'Bloom', 0, 1, 0], ['>bloomSize', 'Size', 0, 1, .5], ['>bloomFrom', 'Bright parts', 0, 1, .4], ['>bloomWarm', 'Warmth', -1, 1, 0], ['>bloomKeep', 'Keep contrast', 0, 1, .5]],
-  grain: [['fg', 'Film grain', 0, 1, 0], ['>fgSize', 'Size', 0, 1, .5], ['>fgSoft', 'Softness', 0, 1, .4], ['>fgShadow', 'In shadows', 0, 1, .7], ['>fgMid', 'In midtones', 0, 1, 1], ['>fgHigh', 'In highlights', 0, 1, .4], ['>fgCol', 'Colour', 0, 1, .35]],
-  damage: [['dust', 'Dust', 0, 1, 0], ['hairs', 'Hairs', 0, 1, 0], ['scratch', 'Scratches', 0, 1, 0], ['dmgSize', 'Size', 0, 1, .4]],
-  frame: [['frZoom', 'Picture size', 1, 4, 1], ['frSize', 'Border', 0, 1, .4], ['frSoft', 'Rough edge', 0, 1, .25]],
+  grain: [['fg', 'Film grain', 0, 1, 0], ['>fgSize', 'Size', 0, 1, .5], ['>fgSoft', 'Softness', 0, 1, .4], ['>fgShadow', 'In shadows', 0, 1, .7], ['>fgMid', 'In midtones', 0, 1, 1], ['>fgHigh', 'In highlights', 0, 1, .4], ['>fgCol', 'Colour', 0, 1, .35], ['>fgClump', 'Clumps', 0, 1, 0]],
+  damage: [['dmgAll', 'Strength', 0, 1, 1], ['dmgSize', 'Size', 0, 1, .4], ['dmgMid', 'Spare middle', 0, 1, 0],
+    ['dust', 'Dust', 0, 1, 0], ['>dustSize', 'Size', 0, 1, .4], ['>dustFine', 'Fine dust', 0, 1, .5], ['>dustDark', 'Dark specks', 0, 1, .3],
+    ['hairs', 'Hairs', 0, 1, 0], ['>hairLen', 'Length', 0, 1, .45], ['>hairCurl', 'Curl', 0, 1, .4], ['>hairThick', 'Thickness', 0, 1, .35], ['>hairDark', 'Dark hairs', 0, 1, .35],
+    ['scratch', 'Scratches', 0, 1, 0], ['>scrLen', 'Length', 0, 1, .6], ['>scrThick', 'Thickness', 0, 1, .3], ['>scrBreak', 'Broken up', 0, 1, .3], ['>scrTilt', 'Tilt', -1, 1, 0], ['>scrCol', 'Coloured', 0, 1, .3],
+    ['finger', 'Fingerprints', 0, 1, 0], ['>fingerSize', 'Size', 0, 1, .4],
+    ['stain', 'Water stains', 0, 1, 0], ['>stainSize', 'Size', 0, 1, .5], ['>stainHue', 'Colour', 0, 1, .1], ['crack', 'Cracks', 0, 1, 0], ['>crackSize', 'Size', 0, 1, .5], ['>crackPatch', 'Patchy', 0, 1, .6],
+    ['fold', 'Folds', 0, 1, 0], ['worn', 'Worn edges', 0, 1, 0], ['uneven', 'Uneven fading', 0, 1, 0],
+    ['leak', 'Light leak', 0, 1, 0], ['>leakSide', 'Where', 0, 1, .02], ['>leakWide', 'Width', 0, 1, .45], ['>leakHue', 'Colour', 0, .17, .05], ['burn', 'Burnt end', 0, 1, 0], ['>burnSide', 'Where', 0, 1, .52], ['>burnRough', 'Rough edge', 0, 1, .4]],
+  frame: [['frZoom', 'Picture size', 1, 4, 1], ['frSize', 'Border', 0, 1, .4], ['frSoft', 'Rough edge', 0, 1, .25], ['frNext', 'Amount', 0, 1, .2]],
 };
 export const FILMS = Object.values(FILM).flat().map(c => [key(c), ...c.slice(1)]);
-export const FILM0 = { ...Object.fromEntries(FILMS.map(c => [c[0], c[4]])), stock: '', print: '', gauge: 2, frame: '', frText: '', frNum: 12, frPrint: 1, frTone: 0, frTurn: 0, frX: 0, frY: 0, seed: 1 };
-export const FPARTS = { stock: ['stock', 'amount', 'push'], print: ['print', ...FILM.print.map(key)], grain: [...FILM.grain.map(key), 'gauge'], damage: [...FILM.damage.map(key), 'seed'], frame: ['frame', 'frText', 'frNum', 'frPrint', 'frTone', 'frTurn', 'frX', 'frY', ...FILM.frame.map(key)], develop: FILM.develop.map(key), halation: FILM.halation.map(key), bloom: FILM.bloom.map(key) };
-const LUTKEYS = ['stock', 'amount', 'push', ...FILM.develop.map(key), 'print', ...FILM.print.map(key)];
-export const lutOn = f => !!f && (!!f.stock || !!f.print || used(f, FILM0, LUTKEYS.filter(k => !['stock', 'print', 'amount', 'toneHue', 'compRange', 'compWhite', 'compCol'].includes(k))));
+export const FILM0 = { ...Object.fromEntries(FILMS.map(c => [c[0], c[4]])), stock: '', print: '', gauge: 2, frame: '', frText: '', frNum: 12, frPrint: 1, frRep: 1, frTone: 0, frTurn: 0, frX: 0, frY: 0, seed: 1 };
+export const FPARTS = { stock: ['stock', ...FILM.stock.map(key)], print: ['print', ...FILM.print.map(key)], grain: [...FILM.grain.map(key), 'gauge'], damage: [...FILM.damage.map(key), 'seed'], frame: ['frame', 'frText', 'frNum', 'frPrint', 'frRep', 'frTone', 'frTurn', 'frX', 'frY', ...FILM.frame.map(key)], develop: FILM.develop.map(key), halation: FILM.halation.map(key), bloom: FILM.bloom.map(key) };
+const LUTKEYS = ['stock', ...FILM.stock.map(key), ...FILM.develop.map(key), 'print', ...FILM.print.map(key)];
+export const lutOn = f => !!f && (!!f.stock || !!f.print || used(f, FILM0, LUTKEYS.filter(k => !['stock', 'print', 'amount', 'toneHue', 'compRange', 'compWhite', 'compCol', 'ageCol', 'shHue', 'hiHue'].includes(k))));
+export const MARKS = ['dust', 'hairs', 'scratch', 'finger', 'stain', 'crack', 'fold', 'worn', 'uneven', 'leak', 'burn'];
+// How a photo was kept. Each sets a few marks. The rest go back to nothing.
+export const KEPT = [['clean', 'Clean', {}], ['scan', 'Good scan', { dust: .16, hairs: .06 }], ['show', 'Projected', { scratch: .55, dust: .35, hairs: .15, scrLen: .9 }], ['shoebox', 'Shoebox', { dust: .4, hairs: .2, scratch: .12, finger: .4, uneven: .25 }],
+  ['wallet', 'Wallet', { fold: .7, crack: .35, worn: .7, scratch: .15, dust: .15 }], ['attic', 'Attic', { stain: .6, uneven: .55, dust: .45, worn: .35, crack: .2 }], ['opened', 'Back opened', { leak: .7, dust: .1 }], ['last', 'Last picture', { burn: .45, leak: .25, dust: .12 }]];
 export const lutKey = f => LUTKEYS.map(k => f[k]).join();
-export const filmOn = f => !!f && (lutOn(f) || ['hal', 'bloom', 'fg', 'dust', 'hairs', 'scratch', 'frame'].some(k => f[k]));
+export const filmOn = f => !!f && (lutOn(f) || ['hal', 'bloom', 'fg', ...MARKS, 'frame'].some(k => f[k]));
 
 // Beamly's own stocks. They are drawn from how kinds of film behave, not measured from any maker's product.
 // c contrast, toe and sh lift the blacks and hold back the whites, col colour strength, s and h tint shadows and highlights,
@@ -112,13 +125,22 @@ export function develop(f, c) {
     }
     e = l.map(v => toS(clamp(v)));
   }
+  if (f.daylamp) { // daylight film under a lamp goes orange, lamp film outdoors goes blue
+    const y = .2126 * toLin(e[0]) + .7152 * toLin(e[1]) + .0722 * toLin(e[2]), k = f.daylamp * .75, l = [toLin(e[0]) * 2 ** k, toLin(e[1]) * 2 ** (k * .08), toLin(e[2]) * 2 ** -k], z = .2126 * l[0] + .7152 * l[1] + .0722 * l[2]; e = l.map(v => toS(clamp(v * (y + 1e-5) / (z + 1e-5))));
+  }
   if (f.separation || f.boost) {
     const y = .299 * e[0] + .587 * e[1] + .114 * e[2], d = Math.max(...e) - Math.min(...e), wc = e[0] - e[2], b = 1 + f.boost * (f.boost > 0 ? .7 * (1 - d) : .8);
     e = e.map(v => y + (v - y) * b); const s = f.separation * .22 * wc * (1 - Math.abs(wc)); e = [clamp(e[0] + s), clamp(e[1] - s * .12), clamp(e[2] - s)];
   }
   if (f.devContrast) { const t = bent(f.devContrast * .8); e = e.map(v => read(t, clamp(v))); }
   e = e.map(v => clamp(v));
+  if (f.toe || f.shoulder) e = e.map(v => v < .5 ? v - f.toe * 1.1 * v * (.5 - v) : v + f.shoulder * 1.1 * (1 - v) * (v - .5));
+  if (f.layR || f.layG || f.layB || f.offR || f.offG || f.offB) e = e.map((v, i) => { const k = [f.layR, f.layG, f.layB][i], o = [f.offR, f.offG, f.offB][i]; if (k) v = read(bent(k * .6), clamp(v)); return o ? clamp(v) ** 2 ** (-o * .6) : v; }); // each colour is its own layer of the film
   const st = STOCKS[f.stock]; if (st) { const s = medium(e, st); e = e.map((v, i) => v + (s[i] - v) * f.amount); }
+  if (f.age) { // old film loses contrast, fogs over and drifts in colour
+    const a = f.age, m = f.ageCol, fog = [.17 + .05 * m, .15 - .05 * m, .16 + .05 * m]; e = e.map((v, i) => { const u = v + (fog[i] - v * fog[i] * .9) * a * (1 - v * .5); return clamp(u + (.5 - u) * a * .16 - (i === 2 ? .05 * a * v : 0)); }); const y = .299 * e[0] + .587 * e[1] + .114 * e[2]; e = e.map(v => v + (y - v) * a * .28);
+  }
+  if (f.shTint || f.hiTint) { const y = .299 * e[0] + .587 * e[1] + .114 * e[2], p = (h, a, w) => { const q = hue3(h), m = .299 * q[0] + .587 * q[1] + .114 * q[2]; e = e.map((v, i) => clamp(v + (q[i] - m) * a * w)); }; if (f.shTint) p(f.shHue, f.shTint, .34 * (1 - y) ** 2 * Math.min(1, .3 + y * 5)); if (f.hiTint) p(f.hiHue, f.hiTint, .34 * y * y * Math.min(1, (1 - y) * 4 + .25)); }
   if (f.pExp) e = e.map(v => { const l = toLin(v) * 2 ** (f.pExp * 2); return toS(clamp(f.pExp > 0 && l > .7 ? .7 + .3 * (1 - Math.exp(-(l - .7) / .3)) : l)); });
   const pr = PRINTS[f.print]; if (pr) e = medium(e, pr);
   if (f.pContrast) { const t = bent(f.pContrast * .8); e = e.map(v => read(t, clamp(v))); }
@@ -126,6 +148,8 @@ export function develop(f, c) {
   if (f.cyan || f.magenta || f.yellow) { // filters in the enlarger: colour moves, lightness stays
     const y = .299 * e[0] + .587 * e[1] + .114 * e[2], g = [f.cyan, f.magenta, f.yellow].map(v => 2 ** (v * .5)), n = e.map((v, i) => v ** (1 / g[i])), z = .299 * n[0] + .587 * n[1] + .114 * n[2]; e = n.map(v => clamp(v + (y - z) * .85));
   }
+  if (f.pBlack) e = e.map(v => v + (1 - v) ** 3 * .16 * f.pBlack);
+  if (f.pPaper) e = e.map((v, i) => clamp(v * (1 + [.02, 0, -.13][i] * f.pPaper * v)));
   if (f.toning) { const y = .299 * e[0] + .587 * e[1] + .114 * e[2], q = hue3(f.toneHue), m = .299 * q[0] + .587 * q[1] + .114 * q[2], a = f.toning; e = e.map((v, i) => clamp((v + (y - v) * a) + (q[i] - m) * a * .42 * 4 * y * (1 - y) * .8)); }
   return e;
 }

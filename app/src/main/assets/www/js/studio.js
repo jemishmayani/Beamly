@@ -11,11 +11,14 @@ export const SECTIONS = {
 // Three levels, each with its own look: sections along the bottom, pages in a switch at the top, and cards that hold sliders.
 // A slider with finer settings has an arrow. They open inside its card, on a darker ground.
 const setup = d => ({ frTone: d?.tone || 0, frSoft: d?.soft ?? .25 }); // how a frame starts out
-const PAGES = { tone: [['', 'Basic'], ['curve', 'Curve']], colour: [['', 'Basic'], ['mixer', 'Mixer'], ['grading', 'Grading']], frame: GROUPS };
+const PAGES = { tone: [['', 'Basic'], ['curve', 'Curve']], colour: [['', 'Basic'], ['mixer', 'Mixer'], ['grading', 'Grading']], frame: GROUPS, develop: [['', 'Basic'], ['zones', 'Zones'], ['layers', 'Layers']], print: [['', 'Basic'], ['filters', 'Colour']], damage: [['', 'Condition'], ['marks', 'Marks'], ['aged', 'Age'], ['light', 'Light']] };
 const LAYOUT = {
   tone: [['', 'exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks']], balance: [['White balance', 'warmth', 'tint']], colour: [['Strength', 'vibrance', 'saturation']],
   finish: [['Detail', 'sharpen', 'texture', 'clarity', 'dehaze'], ['Clean up', 'noise', 'cnoise', 'defringe'], ['Style', 'fade', 'vignette', 'grain']],
-  develop: [['Developer', 'devContrast', 'separation', 'boost'], ['Black and white points', 'black', 'white'], ['Highlights', 'comp']], print: [['Printing', 'pExp', 'pContrast', 'pDense'], ['Colour filters', 'cyan', 'magenta', 'yellow'], ['Toning', 'toning']],
+  stock: [['Exposure', 'push', 'daylamp'], ['Age', 'age']],
+  develop: [['Developer', 'devContrast', 'separation', 'boost'], ['Black and white points', 'black', 'white'], ['Highlights', 'comp']], zones: [['Contrast in each part', 'toe', 'shoulder'], ['Colour in each part', 'shTint', 'hiTint']], layers: [['Contrast of each colour layer', 'layR', 'layG', 'layB'], ['Density of each colour layer', 'offR', 'offG', 'offB']],
+  print: [['Printing', 'pExp', 'pContrast', 'pDense'], ['Paper', 'pBlack', 'pPaper']], filters: [['Colour filters', 'cyan', 'magenta', 'yellow'], ['Toning', 'toning']],
+  damage: [['Everything', 'dmgAll', 'dmgSize', 'dmgMid']], marks: [['Marks on the film', 'dust', 'hairs', 'scratch', 'finger']], aged: [['Marks of age', 'stain', 'crack', 'fold', 'worn', 'uneven']], light: [['Stray light', 'leak', 'burn']],
 };
 // key of the main slider: the keys of its finer settings, in order
 const FINER = {}; for (const l of [G.FINISH, ...Object.values(G.FILM)]) { let m = ''; for (const c of l) if (c[0][0] === '>') (FINER[m] ||= []).push(c[0].slice(1)); else m = c[0]; }
@@ -24,7 +27,7 @@ const DEF = Object.fromEntries([...G.ADJ, ...G.FILMS].map(c => [c[0], c]));
 
 export function studio(x) { // x: what the app lends this file
   const last = { adjust: 'tone', film: 'stock' }, s = { page: '', chan: 'cA', band: 0, zone: 's', pick: '', open: '', pt: -1, group: 'small' }; let hist = null, tap = ['', 0], drag = null;
-  const lane = { warmth: grad('#4f8dff', '#8a8f94', '#ffb33d'), tint: grad('#45c26b', '#8a8f94', '#d95fd0'), saturation: grad('#7b7f84', '#8a7a70', '#ff5a4d'), vibrance: grad('#7b7f84', '#7a8a84', '#4dc3ff'), cyan: grad('#3fd0e0', '#8a8f94', '#f2564a'), magenta: grad('#dd5fd2', '#8a8f94', '#4cc96d'), yellow: grad('#f0d33c', '#8a8f94', '#4d7dff'), bloomWarm: grad('#4f8dff', '#8a8f94', '#ffb33d'), toneHue: grad(...[0, 1, 2, 3, 4, 5, 6].map(i => css(i / 6))), halHue: grad(css(0), css(.085), css(.17)) };
+  const lane = { warmth: grad('#4f8dff', '#8a8f94', '#ffb33d'), tint: grad('#45c26b', '#8a8f94', '#d95fd0'), saturation: grad('#7b7f84', '#8a7a70', '#ff5a4d'), vibrance: grad('#7b7f84', '#7a8a84', '#4dc3ff'), cyan: grad('#3fd0e0', '#8a8f94', '#f2564a'), magenta: grad('#dd5fd2', '#8a8f94', '#4cc96d'), yellow: grad('#f0d33c', '#8a8f94', '#4d7dff'), bloomWarm: grad('#4f8dff', '#8a8f94', '#ffb33d'), toneHue: grad(...[0, 1, 2, 3, 4, 5, 6].map(i => css(i / 6))), halHue: grad(css(0), css(.085), css(.17)), leakHue: grad(css(0), css(.085), css(.17)), stainHue: grad(css(.02), css(.2), css(.41), css(.6), css(.8)), daylamp: grad('#4f8dff', '#8a8f94', '#ffb33d'), pPaper: grad('#a9c6ee', '#e8e8e6', '#f0d79a'), ageCol: grad('#4cc96d', '#8a8f94', '#dd5fd2') }; lane.shHue = lane.hiHue = lane.toneHue; for (const [k, c] of [['R', '#ff6b61'], ['G', '#59d98c'], ['B', '#6aa5ff']]) lane['lay' + k] = lane['off' + k] = grad('#3a3a3a', c);
   const val = (a, k) => x.doc[a][k] ?? DEF[k][4];
   const line = (a, k, { name = DEF[k][1], more = false, g = lane[k] } = {}) => {
     const c = DEF[k], v = val(a, k), r = x.range(a, k, name, c[2], c[3], v, c[4], c[4]).replace('style="', `${g ? 'class="lane" ' : ''}style="${g ? `--g:${g};` : ''}`);
@@ -91,16 +94,17 @@ export function studio(x) { // x: what the app lends this file
   const cards = (kind, l) => x.row(kind, x.card(kind, '', 'None', !x.doc.film[kind], `${bare}${x.thumb}" alt="">`, '', '') + (kind === 'stock' ? x.films.map(m => x.card('myfilm', m.id, m.name, like(m), pic('mine', m.id), '', 'bin')).join('') : '') + Object.entries(l).map(([k, m]) => x.card(kind, k, m.n, x.doc.film[kind] === k, pic(kind, k), '', '')).join(''));
   const single = (k, title) => list(box('', line('film', k, { name: 'Amount' })) + box(title, FINER[k].map(q => line('film', q)).join(''), val('film', k) ? '' : 'idle'));
   const film = {
-    stock: () => list(cards('stock', G.STOCKS) + box('Exposure of the film', (x.doc.film.stock ? line('film', 'amount') : '') + line('film', 'push'))),
-    develop: () => list(boxes('film', LAYOUT.develop)),
-    print: () => list(cards('print', G.PRINTS) + boxes('film', LAYOUT.print)),
+    stock: () => list(cards('stock', G.STOCKS) + (x.doc.film.stock ? box('', line('film', 'amount', { name: 'Strength' })) : '') + boxes('film', LAYOUT.stock)),
+    develop: () => list(boxes('film', LAYOUT[s.page || 'develop'])),
+    print: () => list((s.page ? '' : cards('print', G.PRINTS)) + boxes('film', LAYOUT[s.page || 'print'])),
     halation: () => single('hal', 'Glow'), bloom: () => single('bloom', 'Glow'),
     grain: () => list(box('Film size', chips('gg', 'gauge', [[0, '8 mm'], [1, '16 mm'], [2, '35 mm'], [3, '65 mm']], x.doc.film.gauge)) + box('', line('film', 'fg', { name: 'Amount' })) + box('Look', FINER.fg.map(q => line('film', q)).join(''), x.doc.film.fg ? '' : 'idle')),
-    damage: () => { const f = x.doc.film; return list(box('Marks', line('film', 'dust') + line('film', 'hairs') + line('film', 'scratch')) + box('', line('film', 'dmgSize', { name: 'Mark size' }), f.dust || f.hairs || f.scratch ? '' : 'idle') + `<button class="wide" data-a="shuffle" data-v="">${x.ic('shuffle')}Shuffle the marks</button>`); },
+    damage: () => { const f = x.doc.film, any = G.MARKS.some(k => f[k]), is = m => G.MARKS.every(k => (f[k] || 0) === (m[k] || 0));
+      return list((s.page ? '' : box('How was it kept?', x.row('kept', G.KEPT.map(([k, n, m]) => x.btn('kept', k, n, is(m))).join('')))) + (s.page || any ? boxes('film', LAYOUT[s.page || 'damage']) : '') + (any ? `<button class="wide" data-a="shuffle" data-v="">${x.ic('shuffle')}Shuffle the marks</button>` : '')); },
     frame: () => {
       const f = x.doc.film, d = FRAMES[f.frame], T = tonesOf(f.frame), rough = d && ![5, 6, 7, 9, 11, 12, 13, 15, 16].includes(d.kind) && !(d.kind === 2 && !d.r);
       return list(x.row('frames', x.card('frame', '', 'None', !f.frame, `${bare}${x.thumb}" alt="">`, '', '') + Object.entries(FRAMES).filter(([, d]) => d.g === s.page).map(([k, d]) => x.card('frame', k, names.frame(k, d), f.frame === k, pic('frame', k), '', '')).join(''))
-        + (d?.say && d.g === s.page ? `<p class="say">${d.say}</p>` : '') + (d?.edge ? box(d.words ? 'Words' : 'Edge printing', `<button class="set" data-a="letters" data-v=""><span>${x.esc(f.frPrint === 0 ? 'None' : words(f, d))}</span><i>${f.frPrint === 0 ? '' : 'No. ' + f.frNum}</i>${x.ic('right')}</button>`) : '') + (d ? box('Picture in the frame', '<p>Drag the photo to move it. Pinch to resize it.</p>' + line('film', 'frZoom')) + box('Frame', swatches('frtone', T, d.dark && !f.frTone ? 3 : f.frTone) + (d.fit ? line('film', 'frSize') : '') + (rough ? line('film', 'frSoft') : '') + (d.fit || d.up ? '' : `<button class="wide in" data-a="frturn" data-v="">${x.ic('angle')}Turn the frame</button>`)) : ''));
+        + (d?.say && d.g === s.page ? `<p class="say">${d.say}</p>` : '') + (d?.edge ? box(d.words ? 'Words' : 'Edge printing', `<button class="set" data-a="letters" data-v=""><span>${x.esc(f.frPrint === 0 ? 'None' : words(f, d))}</span><i>${f.frPrint === 0 ? '' : 'No. ' + f.frNum}</i>${x.ic('right')}</button>`) : '') + (d ? box('Picture in the frame', '<p>Drag the photo to move it. Pinch to resize it.</p>' + line('film', 'frZoom')) + (d.kind === 1 && d.gap ? box('Next to it on the strip', `<button class="set flip" role="switch" aria-checked="${!!f.frRep}" data-a="frrep" data-v=""><span>Repeat the picture on both sides</span><b></b></button>` + (f.frRep ? line('film', 'frNext') : '')) : '') + box('Frame', swatches('frtone', T, d.dark && !f.frTone ? 3 : f.frTone) + (d.fit ? line('film', 'frSize') : '') + (rough ? line('film', 'frSoft') : '') + (d.fit || d.up ? '' : `<button class="wide in" data-a="frturn" data-v="">${x.ic('angle')}Turn the frame</button>`)) : ''));
     },
   };
   // Small pictures of the photo on each film and in each frame, made one at a time while the phone is idle.
@@ -152,8 +156,8 @@ export function studio(x) { // x: what the app lends this file
       white: v => { if (v === 'pick') { s.pick = s.pick ? '' : 'white'; if (s.pick) x.note('Tap something in the photo that should be grey or white', 4000); return; } x.push(); [x.doc.adj.warmth, x.doc.adj.tint] = WB[v] || [0, 0]; },
       reset: v => { x.push(); const A = x.tab === 'adjust'; sub(A ? x.doc.adj : x.doc.film, A ? G.ZERO : G.FILM0, (A ? G.PARTS : G.FPARTS)[v]); x.note(SECTIONS[x.tab].find(q => q[0] === v)[1] + ' reset', 1400); },
       stock: v => { x.push(); x.doc.film.stock = v; }, print: v => { x.push(); x.doc.film.print = v; }, gauge: v => { x.push(); x.doc.film.gauge = +v; if (!x.doc.film.fg) x.doc.film.fg = .4; }, frame: v => { x.push(); const f = x.doc.film, was = FRAMES[f.frame]?.g; f.frame = v; f.frTurn = 0; Object.assign(f, setup(FRAMES[v])); }, letters: () => x.letters(FRAMES[x.doc.film.frame]),
-      frtone: v => { x.push(); x.doc.film.frTone = +v; }, frturn: () => { x.push(); x.doc.film.frTurn = x.doc.film.frTurn ? 0 : 1; },
-      shuffle: () => { x.push(); const f = x.doc.film; const was = f.seed; do f.seed = 1 + Math.floor(Math.random() * 900); while (f.seed === was); if (!f.dust && !f.hairs && !f.scratch) f.dust = .4; },
+      frtone: v => { x.push(); x.doc.film.frTone = +v; }, frrep: () => { x.push(); x.doc.film.frRep = x.doc.film.frRep ? 0 : 1; }, kept: v => { x.push(); const f = x.doc.film; for (const k of G.MARKS) f[k] = 0; const m = G.KEPT.find(k => k[0] === v)[2]; f.scrLen = G.FILM0.scrLen; Object.assign(f, m); }, frturn: () => { x.push(); x.doc.film.frTurn = x.doc.film.frTurn ? 0 : 1; },
+      shuffle: () => { x.push(); const f = x.doc.film; const was = f.seed; do f.seed = 1 + Math.floor(Math.random() * 900); while (f.seed === was); },
       keepfilm: () => x.keepFilm(Object.fromEntries(Object.entries(x.doc.film).filter(([k]) => !own(k))), G.lutOn(x.doc.film) && (name => G.cubeFile(x.doc.film, name))),
       myfilm: v => { const m = x.films.find(m => m.id === v); if (like(m)) return x.dropFilm(m); x.push(); x.doc.film = { ...G.FILM0, ...m.film, ...Object.fromEntries(Object.entries(x.doc.film).filter(([k]) => own(k))) }; },
     },
