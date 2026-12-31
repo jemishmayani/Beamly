@@ -268,7 +268,7 @@ public class MainActivity extends Activity {
                 String type = TYPES.get(path.substring(path.lastIndexOf('.') + 1));
                 boolean text = type != null && type.startsWith("text/");
                 return new WebResourceResponse(type, text ? "utf-8" : null, getAssets().open("www" + path));
-            } catch (IOException | SecurityException e) {
+            } catch (IOException | RuntimeException e) { // the other app may answer with any error of its own, which must not close this one
                 return missing();
             }
         }
