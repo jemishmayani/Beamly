@@ -261,6 +261,10 @@ public class MainActivity extends Activity {
                     InputStream in = photo == null ? null : getContentResolver().openInputStream(photo);
                     return in == null ? missing() : new WebResourceResponse("application/octet-stream", null, in);
                 }
+                if (path.equals("/picked")) { // the file itself, when the page was refused it
+                    InputStream in = last == null ? null : getContentResolver().openInputStream(last);
+                    return in == null ? missing() : new WebResourceResponse("application/octet-stream", null, in);
+                }
                 if (path.equals("/decoded")) {
                     byte[] photo = decode(last);
                     return photo == null ? missing() : new WebResourceResponse("image/jpeg", null, new ByteArrayInputStream(photo));

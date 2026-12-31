@@ -705,7 +705,7 @@ async function viaImage(blob) { const u = URL.createObjectURL(blob), i = new Ima
 async function viaBitmap(blob) { const i = await createImageBitmap(blob, { imageOrientation: 'from-image' }); try { return paper(i, i.width, i.height); } finally { i.close(); } }
 async function open(file) {
   try {
-    const blob = new Blob([await file.arrayBuffer()], { type: file.type }); let c, err; // read it fully first: a picked photo's link can expire
+    const blob = await file.arrayBuffer().then(b => new Blob([b], { type: file.type }), async x => { console.warn(x); const b = await device.picked().catch(() => null); if (!b) throw x; return b; }); let c, err; // read it fully first: a picked photo's link can expire
     const read = async (blob, by) => { for (const [n, f] of [['image', viaImage], ['bitmap', viaBitmap]]) { try { const r = await f(blob), dark = blank(r); if (!c || !dark) { c = r; decoded = `Decoder: ${by || n}${dark ? ', dark' : ''}.`; if (n === 'image' && r.exact && blob.size < 24e6) drafts.from(c, blob); } if (!dark) break; } catch (x) { err = x; } } };
     await read(blob); if (!c) { const b = await device.decoded().catch(() => null); if (b) await read(b, 'phone'); } // HEIC and others that only the phone itself can read
     if (!c) throw err; start(c);
