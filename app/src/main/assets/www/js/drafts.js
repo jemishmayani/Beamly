@@ -7,6 +7,8 @@ export const list = async () => (await run('readonly', s => s.getAll())).sort((a
 export const remove = id => run('readwrite', s => s.delete(id));
 export async function save(e) { await run('readwrite', s => s.put(e)); for (const old of (await list()).slice(KEEP)) await remove(old.id); }
 
+// A photo that came from a file keeps that file, so it never loses quality by being kept, however often it is opened again.
+export const from = (key, blob) => { files.set(key, { v: key.v, p: Promise.resolve(blob) }); };
 // Pictures are turned into files once and remembered, so saving again is quick.
 const files = new WeakMap();
 export function file(key, canvas, type, quality) {

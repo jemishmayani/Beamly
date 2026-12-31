@@ -18,13 +18,13 @@ export class Engine {
     this.gl = canvas.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: true });
     if (!this.gl) throw new Error('webgl2');
     canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.lost = true; });
-    canvas.addEventListener('webglcontextrestored', () => { this.lost = false; this.tex.clear(); this.init(); if (this.source) this.setPhoto(this.source); onReady(); });
+    canvas.addEventListener('webglcontextrestored', () => { this.lost = false; this.tex.clear(); this.edges = null; /* they belonged to the graphics that are gone */ this.init(); if (this.source) this.setPhoto(this.source); onReady(); });
     this.init();
   }
 
   init() {
     const gl = this.gl;
-    this.max = Math.min(4096, gl.getParameter(gl.MAX_TEXTURE_SIZE));
+    this.max = Math.min(4096, gl.getParameter(gl.MAX_TEXTURE_SIZE)); this.long = Math.min(8192, gl.getParameter(gl.MAX_TEXTURE_SIZE));
     this.prog = {}; for (const k of ['BASE', 'SHOW']) this.prog[k] = this.program(SRC[k]);
     const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
@@ -38,6 +38,8 @@ export class Engine {
     this.maps.guide = this.table(1, 1, new Float32Array([0, .5, 0, 0])); this.air = [1, 1, 1];
   }
 
+  // How much a picture has to shrink to be worked on: 4096 on its long side. A long, narrow one may be up to 8192, as it has no more pixels than an ordinary photo.
+  room(w, h) { const L = Math.max(w, h); return Math.min(1, Math.max(this.max / L, Math.min(this.long / L, Math.sqrt(4096 * 3072 / (w * h))))); }
   // Drops what earlier drawings left to reuse.
   forget() { for (const s of [this.shot, this.halo]) { s.kept = 0; s.keys = null; } this.glowOf = this.miniOf = this.nextOf = ''; this.late = false; }
   stamp(o) { if (!o) return 0; this.stamps ||= new WeakMap(); let n = this.stamps.get(o); if (!n) this.stamps.set(o, n = this.stampN = (this.stampN || 0) + 1); return n; }
@@ -152,7 +154,7 @@ export class Engine {
     this.forget(); this.at = -1; const gl = this.gl; if (this.photo) gl.deleteTexture(this.photo);
     this.source = src; this.w = src.width; this.h = src.height; this.study(src); { const g = guide(src); this.keepMap('guide', this.table(g.w, g.h, g.data)); this.air = g.air; }
     // Draw it small, read it back and compare. If the phone got it wrong, try a gentler way.
-    const tries = [[4096, true], [2048, true], [2048, false], [1024, false]]; let ok = false;
+    const tries = [[this.long, true], [2048, true], [2048, false], [1024, false]]; let ok = false;
     for (const [m, mip] of tries) {
       const c = shrink(src, m); if (this.photo && ok === false) gl.deleteTexture(this.photo);
       this.photo = this.upload(c, mip); ok = this.check(c);
@@ -175,6 +177,9 @@ export class Engine {
   }
   // Turns "how much of the photo may shine" (0..1) into a brightness level.
   level(share) { const l = this.lumas, k = .004 + share * share * .5; const peak = l[Math.floor(.997 * (l.length - 1))]; return Math.max(.14, peak * (.78 - .6 * share), l[Math.floor((1 - k) * (l.length - 1))] - .03); }
+
+  // When most of the photo is bright, such as a wide sky, every part of it would send out rays and the picture would drown in white. The rays share the light instead.
+  spill(share) { const at = this.level(share); let n = 0; for (const l of this.lumas) { const t = Math.min(1, Math.max(0, (l - at + .05) / .14)); n += t * t * (3 - 2 * t); } n /= this.lumas.length; return n > .06 ? (.06 / n) ** .8 : 1; }
 
   check(src) {
     const gl = this.gl, N = 16, c = document.createElement('canvas'); c.width = c.height = N;
@@ -277,14 +282,14 @@ export class Engine {
       const key = steps + JSON.stringify({ ...y, mask: this.stamp(y.mask) + '.' + (y.mask?.v ?? 0), before: 0, name: 0 });
       if (y.type === 'light') { // several lights share one dark room: only the darkest setting counts, once
         const was = 1 - .75 * room; room = Math.max(room, y.dim * y.opacity); const dim = (1 - (1 - .75 * room) / was) / .75 / Math.max(y.opacity, .01);
-        add(key, (under, out) => this.pass('LIGHT', out, region, flip, { ...y, dim, steps, light: [y.lx, y.ly], aim: [y.ax, y.ay], colour: hex(y.col), level: this.level(y.bright ?? .35) }, { under, photo: this.photo, mask: this.maskTex(y.mask) }));
+        add(key, (under, out) => this.pass('LIGHT', out, region, flip, { ...y, dim, steps, light: [y.lx, y.ly], aim: [y.ax, y.ay], colour: hex(y.col), level: this.level(y.bright ?? .35), spill: this.spill(y.bright ?? .35), unit: y.unit || 1, hand: y.hand || 1 }, { under, photo: this.photo, mask: this.maskTex(y.mask) }));
       } else {
         const t = get(y); if (!t) continue; const wet = FX[y.fx].cat === 'water_drops', below = l.map(s => s.key).join('|');
         add(key + '#' + this.stamp(t), (under, out) => {
           const scene = !wet ? this.white : small ? this.photo : this.behind(doc, n, get, below);
           this.pass('EFFECT', out, region, flip, {
             wet: wet ? 1 : 0, whole: y.person ? 1 : 0, steps, adapt: y.adapt ?? .7, opacity: y.opacity, scale: this.grown(y), angle: y.angle, hue: y.hue * Math.PI, sat: y.sat, bright: y.bright, blur: y.blur, pos: [y.x, y.y], pivot: FX[y.fx].pivot,
-            mirror: [y.fh ? -1 : 1, y.fv ? -1 : 1], blend: BLEND[y.blend], cover: Math.max(1, this.w / this.h / .75) * FX[y.fx].size, edge: FX[y.fx].edge, live: FX[y.fx].cat === 'sun_rays' ? 1 : 0, level: this.level(y.share ?? .35),
+            mirror: [y.fh ? -1 : 1, y.fv ? -1 : 1], blend: BLEND[y.blend], cover: Math.max(1, this.w / this.h / .75) * FX[y.fx].size, edge: FX[y.fx].edge, live: FX[y.fx].cat === 'sun_rays' ? 1 : 0, level: this.level(y.share ?? .35), spill: Math.sqrt(this.spill(y.share ?? .35)), unit: 1,
           }, { under, tex: t, mask: this.maskTex(y.mask), photo: this.photo, scene });
         });
       }
@@ -365,10 +370,10 @@ export class Engine {
 
   // Saves in tiles, so a 16-megapixel photo never needs one huge buffer.
   async render(doc, W, H, progress) {
-    const gl = this.gl, T = Math.min(1024, Math.max(W, H, 64)), out = document.createElement('canvas'), x = out.getContext('2d', { willReadFrequently: true }), layers = doc.layers.filter(y => y.on && y.fx), ids = [...new Set(layers.map(y => y.fx))], S = this.sheet(doc);
+    const gl = this.gl, T = Math.min(1024, Math.max(W, H, 64)), out = document.createElement('canvas'), x = out.getContext('2d', { willReadFrequently: true }), layers = doc.layers.filter(y => y.on && y.fx), ids = [...new Set(layers.map(y => y.fx))], S = this.sheet(doc), source = this.source; // one photo from the first tile to the last
     out.width = W; out.height = H;
     const full = ids.length <= 3 && Math.max(W, H) > 2048;
-    for (const id of ids) await this.load(id, full);
+    for (const id of ids) await this.load(id, full); if (this.source !== source) throw new Error('changed');
     const px = new Uint8Array(T * T * 4), n = Math.ceil(W / T) * Math.ceil(H / T); let k = 0;
     try {
       for (let ty = 0; ty < H; ty += T) for (let tx = 0; tx < W; tx += T) {
@@ -378,7 +383,7 @@ export class Engine {
         });
         if (this.lost || gl.isContextLost()) throw new Error('memory');
         x.putImageData(new ImageData(new Uint8ClampedArray(px), T, T), tx, ty);
-        progress(++k / n); await new Promise(r => setTimeout(r));
+        progress(++k / n); await new Promise(r => setTimeout(r)); if (this.source !== source) throw new Error('changed');
       }
     } finally { gl.bindFramebuffer(gl.FRAMEBUFFER, null); }
     return out;

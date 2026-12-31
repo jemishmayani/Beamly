@@ -7,7 +7,10 @@ import android.content.ContentValues;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.graphics.ColorSpace;
+import android.graphics.ImageDecoder;
 import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
@@ -32,6 +35,7 @@ import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -65,6 +69,10 @@ public class MainActivity extends Activity {
     private WebView web;
     private ValueCallback<Uri[]> picking;
     private volatile Uri incoming;
+    private volatile Uri last; // the photo the page was given last, in case it can't read it
+    private static volatile boolean crashed; // the page ran out of memory and is being started again
+    private volatile String resumed = "";
+    private final Bridge bridge = new Bridge();
     private volatile String bars = "0,0,0,0"; // top, right, bottom, left, in page pixels
 
     @Override
@@ -89,11 +97,13 @@ public class MainActivity extends Activity {
         boolean debug = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
         WebView.setWebContentsDebuggingEnabled(debug);
 
-        web.addJavascriptInterface(new Bridge(), "BeamlyAndroid");
+        web.addJavascriptInterface(bridge, "BeamlyAndroid");
         web.setWebViewClient(new Client());
         web.setWebChromeClient(new Chooser());
         handleBack();
         if (state == null) takePhotoFrom(getIntent());
+        else resumed = crashed ? "crash" : "killed"; // the page then opens the edit that was on the screen
+        crashed = false;
         web.loadUrl(START);
     }
 
@@ -220,8 +230,15 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (request != PICK || picking == null) return;
+        if (request != PICK) return;
         Uri u = result == RESULT_OK && data != null ? data.getData() : null;
+        if (picking == null) { // Android closed the app while the picker was open. The page takes the photo as soon as it is ready
+            if (u == null) return;
+            incoming = u;
+            if (web != null) web.evaluateJavascript("window.beamlyIncoming && void beamlyIncoming()", null);
+            return;
+        }
+        if (u != null) last = u;
         picking.onReceiveValue(u == null ? null : new Uri[]{u});
         picking = null;
     }
@@ -240,14 +257,41 @@ public class MainActivity extends Activity {
                 if (path.equals("/incoming")) {
                     Uri photo = incoming;
                     incoming = null;
+                    if (photo != null) last = photo;
                     InputStream in = photo == null ? null : getContentResolver().openInputStream(photo);
                     return in == null ? missing() : new WebResourceResponse("application/octet-stream", null, in);
+                }
+                if (path.equals("/decoded")) {
+                    byte[] photo = decode(last);
+                    return photo == null ? missing() : new WebResourceResponse("image/jpeg", null, new ByteArrayInputStream(photo));
                 }
                 String type = TYPES.get(path.substring(path.lastIndexOf('.') + 1));
                 boolean text = type != null && type.startsWith("text/");
                 return new WebResourceResponse(type, text ? "utf-8" : null, getAssets().open("www" + path));
             } catch (IOException | SecurityException e) {
                 return missing();
+            }
+        }
+
+        /** HEIC and other pictures that the page can't read, read by Android and handed over as a JPG in full quality. */
+        private byte[] decode(Uri u) {
+            if (u == null) return null;
+            Bitmap b = null;
+            try {
+                b = ImageDecoder.decodeBitmap(ImageDecoder.createSource(getContentResolver(), u), (d, info, source) -> {
+                    int w = info.getSize().getWidth(), h = info.getSize().getHeight();
+                    double k = Math.min(1, 8192.0 / Math.max(w, h));
+                    k = Math.min(k, Math.max(4096.0 / Math.max(w, h), Math.sqrt(4096.0 * 3072 / ((double) w * h)))); // the page's own limit
+                    if (k < 1) d.setTargetSize(Math.max(1, (int) Math.round(w * k)), Math.max(1, (int) Math.round(h * k)));
+                    d.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
+                    d.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB));
+                });
+                ByteArrayOutputStream out = new ByteArrayOutputStream(1 << 22);
+                return b.compress(Bitmap.CompressFormat.JPEG, 98, out) ? out.toByteArray() : null;
+            } catch (IOException | RuntimeException | OutOfMemoryError e) {
+                return null;
+            } finally {
+                if (b != null) b.recycle();
             }
         }
 
@@ -263,7 +307,9 @@ public class MainActivity extends Activity {
 
         @Override
         public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
-            // Out of memory: start the page again instead of crashing.
+            // Out of memory: start the page again instead of crashing, and open the edit again.
+            crashed = true;
+            bridge.cancelSave(); // a half-written file never stays in the gallery
             ((FrameLayout) v.getParent()).removeView(v);
             v.destroy();
             web = null;
@@ -329,6 +375,19 @@ public class MainActivity extends Activity {
             } catch (ActivityNotFoundException e) {
                 return false;
             }
+        }
+
+        @JavascriptInterface
+        public boolean canDecode() {
+            return last != null;
+        }
+
+        /** Why the page is starting: "crash", "killed" or nothing. Told once. */
+        @JavascriptInterface
+        public String resumed() {
+            String why = resumed;
+            resumed = "";
+            return why;
         }
 
         @JavascriptInterface

@@ -22,8 +22,9 @@ float luma(vec3 c){ return dot(c, vec3(.299, .587, .114)); }
 // only what is bright enough on the way. Dark parts give no light at all.
 const EMIT = `
 uniform int steps;                                                                       // fewer while a finger is moving
+uniform float unit, spill;    // unit: a light keeps its size when the photo is turned or cut. spill: less from each spot when most of the photo is bright
 vec3 emitted(sampler2D pic, vec2 from, vec2 source, float level, float far, float softness){
-  vec2 k = vec2(size.x / size.y, 1.); float path = length((source - from) * k), sum = 0.; vec3 s = vec3(0.);
+  vec2 k = vec2(size.x / size.y, 1.) * unit; float path = length((source - from) * k), sum = 0.; vec3 s = vec3(0.);
   float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));   // even, fine-grained offset
   float lod = log2(max(size.x, size.y) / 900.) + mix(.6, 2.6, softness);
   for (int i = 0; i < steps; i++) {
@@ -33,7 +34,11 @@ vec3 emitted(sampler2D pic, vec2 from, vec2 source, float level, float far, floa
     float w = exp(-t * path / far) * 2. * sqrt(t) * path;
     s += c * smoothstep(level - .05, level + .09, luma(c)) * w;
   }
-  return s / float(steps);
+  s = s / float(steps) * spill;
+  if (source.x > 0. && source.y > 0. && source.x < 1. && source.y < 1.) { // a sun in the photo glows itself, so it is never the dullest spot among its own rays
+    vec3 c = textureLod(pic, source, lod + 1.).rgb; s += c * smoothstep(level - .05, level + .09, luma(c)) * exp(-path * path / .006) * .13;
+  }
+  return s;
 }
 `;
 
@@ -373,12 +378,13 @@ void main(){
     if (edge.x != 0 || (t.x >= 0. && t.y >= 0. && t.x <= 1. && t.y <= 1.)) halo = max(luma(textureLod(tex, t, log2(float(textureSize(tex, 0).y) / 90.)).rgb), luma(c) * .5);
     if (live > .5) halo = luma(c);
     under2 = b * (1. - adapt * day * min((edge.x == 0 ? 1.1 : 1.7) * halo, edge.x == 0 ? .3 : .4));
-    c *= 1. + adapt * smoothstep(.32, .8, near) * (edge.x == 0 ? .7 : 1.6);
+    // Thin things, such as rain and stars, are lifted most. Clouds of light need little, and nothing is pushed into flat white.
+    c = 1. - pow(1. - min(c, 1.), vec3(1. + adapt * smoothstep(.32, .8, near) * (edge.x == 0 ? .7 : 1.6) * (1. - .8 * smoothstep(.1, .45, halo))));
   }
   vec3 r;
   if (blend == 1) { c = clamp(1. - (1. - c) * bright, 0., 1.); r = b * c; }                       // multiply
   else {
-    c = min(c * bright, 1.);
+    c = bright > 1. ? 1. - pow(1. - min(c, 1.), vec3(bright)) : c * bright;
     if (blend == 0) r = 1. - (1. - under2) * (1. - c);                                                 // screen
     else if (blend == 2) r = c;                                                                   // normal
     else if (blend == 3) r = min(under2 + c, 1.);                                                      // add
@@ -392,7 +398,7 @@ export const LIGHT = HEAD + EMIT + `
 uniform sampler2D under, photo, mask;
 uniform vec2 light, aim;
 uniform vec3 colour;
-uniform float mode, opacity, volume, reach, spread, soft, haze, dust, behind, dim, level;
+uniform float mode, opacity, volume, reach, spread, soft, haze, dust, behind, dim, level, hand; // hand: -1 once the photo has been flipped
 // Whole-number arithmetic, so neighbouring cells always agree. Rounding on phone chips used to leave straight seams in the haze.
 float cell(ivec2 i){ uvec2 q = uvec2(i + 32768) * uvec2(1597334677u, 3812015801u); uint n = (q.x ^ q.y) * 1597334677u; n ^= n >> 15; return float(n >> 8) / 16777215.; }
 float noise(vec2 p){
@@ -403,10 +409,10 @@ float fbm(vec2 p){ float a = .5, s = 0.; for (int i = 0; i < 5; i++){ s += a * n
 void main(){
   vec3 base = texelFetch(under, ivec2(gl_FragCoord.xy), 0).rgb;
   if (uv.x < 0. || uv.y < 0. || uv.x > 1. || uv.y > 1.) { o = vec4(base, 1.); return; }
-  vec2 k = vec2(size.x / size.y, 1.), p = uv * k, l = light * k, dir = normalize(aim * k - l + 1e-5);
+  vec2 k = vec2(size.x / size.y, 1.) * unit, p = uv * k, l = light * k, dir = normalize(aim * k - l + 1e-5);
   vec2 d = p - l;
   float dist = length(d), along = dot(d, dir), side = abs(dot(d, vec2(-dir.y, dir.x)));
-  float ang = atan(dot(d, vec2(-dir.y, dir.x)), along);
+  float ang = atan(dot(d, vec2(-dir.y, dir.x)), along) * hand;
   float r = mix(.12, 1.8, reach), shape, land = 0.; vec3 own = vec3(1.);                    // 1. the shape of the light
   if (mode < .5) {
     vec2 a = vec2(cos(ang), sin(ang));
@@ -418,7 +424,7 @@ void main(){
     // A cone that is bright and narrow at the lamp, then widens, thins out and melts at its sides. It lands at the second handle.
     float far = max(length(aim * k - l), .06), open = tan(mix(.04, .9, spread)) * pow(min(1., .85 / far), .8), a = max(along, 0.), w = .012 + a * open, q = side / w;
     float cone = exp(-pow(q, mix(4.5, 1.7, soft))) * smoothstep(-.015, .05, along) * (1. - smoothstep(far * .85, far * (1.1 + 1.3 * reach), along));
-    float n = dot(d, vec2(-dir.y, dir.x)) / w, shaft = noise(vec2(n * 2.6 + 40., 7.)) * .6 + noise(vec2(n * 7. + 90., 3.)) * .4;
+    float n = dot(d, vec2(-dir.y, dir.x)) / w * hand, shaft = noise(vec2(n * 2.6 + 40., 7.)) * .6 + noise(vec2(n * 7. + 90., 3.)) * .4;
     shape = cone * pow(.07 / (w + .058), .42) * mix(.5 + shaft, 1., .45 + .5 * soft) + .55 * exp(-dist * 26.) + .22 * exp(-dist * 9.);
     vec2 t = (p - aim * k) / (.03 + (.012 + far * open) * vec2(1.3, .62));                 // the pool of light where it lands
     land = exp(-dot(t, t) * 1.15) + cone * .38;

@@ -22,9 +22,14 @@ export function share(ref, blob) {
   else { const f = new File([blob], 'Beamly.jpg', { type: blob.type }); if (navigator.canShare?.({ files: [f] })) navigator.share({ files: [f] }).catch(() => {}); }
 }
 // A photo sent to Beamly from another app's Share menu.
+export const waiting = () => !!A?.hasIncoming?.();
 export async function incoming() {
-  if (!A || !A.hasIncoming()) return null;
+  if (!waiting()) return null;
   const r = await fetch('/incoming?' + Date.now()); return r.ok ? r.blob() : null;
 }
+// The last photo again, read by the phone itself instead of by the page. For HEIC and other kinds the page can't read.
+export async function decoded() { if (!A?.canDecode?.()) return null; const r = await fetch('/decoded?' + Date.now()); return r.ok ? r.blob() : null; }
+// Why the app is starting: 'crash' after running out of memory, 'killed' when Android had closed it in the background, or ''.
+export const resumed = () => A?.resumed?.() || '';
 // Space taken by the status bar, navigation bar and camera cut-out: top,right,bottom,left.
 export const insets = () => A?.insets ? A.insets() : null;

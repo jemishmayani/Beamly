@@ -1,4 +1,9 @@
-- New home screen: your edits in one simple gallery, each shown whole
-- With only one or two edits, they show large
-- Hold an edit to remove it
-- The light, film, frame and adjust shortcuts are gone from the home screen. All of them are still in the editor
+- Saving is safe again: a photo shared to Beamly during a save could end up in the saved file instead of your own
+- Film frames no longer turn orange after the app has been in the background
+- Cropping keeps the photo perfectly sharp, and turning it many times no longer uses up the phone's memory
+- HEIC photos open, and see-through pictures get a white background
+- Fog, smoke and sun rays keep the sky and its colours instead of burning them out to white
+- Lights keep their size when you turn or crop the photo
+- The words on small film frames are readable
+- Panoramas and long screenshots keep up to 8192 pixels
+- If Android closes the app, or the phone runs out of memory, your edit comes back

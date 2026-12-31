@@ -14,7 +14,7 @@ An Android photo editor that adds light, weather and atmosphere. It works offlin
 - Edits are kept as you go (last 13), with favourites and your own presets
 - Adjust: tone, curves, white balance, colour mixer, colour grading, detail, noise, dehaze, vignette and grain
 - Film: stocks, prints, developing, halation, bloom, grain, damage, 70 frames with edge printing, your own films and LUT export
-- Saves JPG, PNG or WebP at the size and quality you choose, up to 4096 pixels on the long side
+- Saves JPG, PNG or WebP at the size and quality you choose, up to 4096 pixels on the long side (8192 for panoramas and long screenshots)
 
 ## Get the app from GitHub
 
@@ -42,6 +42,9 @@ Open the folder in Android Studio and press Run, or run `./gradlew assembleDebug
 | `tools` | Scripts that make the effects |
 | `store` | Play Store icon, banner, screenshots and listing text |
 | `docs` | Play Store guide and privacy policy |
+| `tests` | `app.mjs` checks the editor in Chrome, `phone.mjs` uses the real app on a virtual phone. Both run on every branch except `main` |
+
+To run the checks yourself, install Chrome, then `npm i --no-save playwright-core` and `node tests/app.mjs`.
 
 To try the editor in a desktop browser, run `python3 -m http.server` inside `app/src/main/assets/www`.
 

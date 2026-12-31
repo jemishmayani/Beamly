@@ -11,7 +11,8 @@ function dx(g, x, y, n, half) {
 export function print(d, f, big = 2048) {
   const [W, H] = d.outer, k = Math.min(big / Math.max(W, H), 90), c = document.createElement('canvas'); c.width = Math.round(W * k); c.height = Math.round(H * k); const g = c.getContext('2d'); g.scale(c.width / W, c.height / H); g.fillStyle = '#000'; g.fillRect(0, 0, W, H); g.fillStyle = '#fff'; g.textBaseline = 'middle';
   const name = words(f, d).toUpperCase(), n = f.frNum || 12, [X, Y, w, h] = d.open, e = d.edge;
-  const say = (t, x, y, s, o = {}) => { g.save(); g.translate(x, y); if (o.turn) g.rotate(o.turn); g.font = `${o.dots ? 900 : 600} ${s * 1.36}px ${o.dots ? DOTS : CAPS}`; g.textAlign = o.at || 'left'; g.letterSpacing = (o.gap ?? .06) * s + 'px'; g.fillText(t, 0, s * .06); const m = g.measureText(t).width; g.restore(); return m; };
+  const Z = 64; // letters are set large and drawn small: at their real size, a millimetre, their spacing would be rounded to nothing
+  const say = (t, x, y, s, o = {}) => { g.save(); g.translate(x, y); if (o.turn) g.rotate(o.turn); g.scale(1 / Z, 1 / Z); g.font = `${o.dots ? 900 : 600} ${s * 1.36 * Z}px ${o.dots ? DOTS : CAPS}`; g.textAlign = o.at || 'left'; g.letterSpacing = (o.gap ?? .06) * s * Z + 'px'; g.fillText(t, 0, s * .06 * Z); const m = g.measureText(t).width / Z; g.restore(); return m; };
   const tri = (x, y, s) => { g.beginPath(); g.moveTo(x, y - s / 2); g.lineTo(x + s * .8, y); g.lineTo(x, y + s / 2); g.fill(); };
   // The pattern repeats along the roll, so what falls on this piece is whatever the camera happened to line up.
   const along = (step, start, draw) => { const from = start + (d.ext || 0); for (let x = from - step * Math.ceil(from / step + 1), i = -Math.ceil(from / step + 1); x < W + step; x += step, i++) draw(x, i); };
