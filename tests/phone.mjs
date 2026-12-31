@@ -69,7 +69,7 @@ await part('turning the photo', 'c', async () => {
   await open('day.jpg'); const mem = () => Object.fromEntries(sh('ps', '-A', '-o', 'RSS,NAME').split('\n').map(l => l.trim().split(/\s+/)).filter(l => /beamly|sandboxed/.test(l[1])).map(l => [l[1].slice(-30), Math.round(l[0] / 1024)])); const total = o => Object.values(o).reduce((a, b) => a + b, 0); await press('#cropper'); await press('[data-a=turn]'); await nap(1500); const m0 = mem(); for (let i = 0; i < 12; i++) { await js(`document.querySelector('[data-a=turn]').click()`); await nap(1500); } await nap(1500); const m1 = mem(); ok('12 turns of a 12 megapixel photo take little more memory', total(m1) - total(m0) < 250, `${total(m0)} MB, then ${total(m1)} MB`); shot('crop'); await press('[data-a=cancel]'); ok('Cancel puts it back', (await size()).startsWith('4000 × 3000'));
 });
 await part('screen and Back', 'a', async () => { await open('day.jpg');
-  sh('settings', 'put', 'system', 'user_rotation', '1'); await nap(2500); shot('sideways'); ok('the edit is still there sideways', await js(`return ${EDIT}`)); sh('settings', 'put', 'system', 'user_rotation', '0'); await nap(2000);
+  sh('wm', 'user-rotation', 'lock', '1'); await nap(4000); ok('the screen turns', await js(`return innerWidth > innerHeight`)); shot('sideways'); ok('the edit is still there sideways', await js(`return ${EDIT}`)); sh('wm', 'user-rotation', 'lock', '0'); await nap(3000);
   await brighter(); for (let i = 0; i < 5 && await js(`return ${EDIT}`); i++) { sh('input', 'keyevent', '4'); await nap(1500); } ok('Back leads home step by step', await until(HOME, 8000)); await nap(2500); shot('home');
 });
 await part('brought back', 'd', async () => { await open('day.jpg'); await brighter(); await nap(2500);

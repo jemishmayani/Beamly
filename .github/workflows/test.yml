@@ -30,15 +30,15 @@ jobs:
           - { api: 29, version: new }
           - { api: 34, version: new, part: a }
           - { api: 34, version: new, part: b }
-          - { api: 34, version: new, part: c, gpu: swangle_indirect }
+          - { api: 34, version: new, part: c }
           - { api: 34, version: new, part: d }
           - { api: 35, version: new, part: a }
           - { api: 35, version: new, part: b }
-          - { api: 35, version: new, part: c, gpu: lavapipe }
+          - { api: 35, version: new, part: c }
           - { api: 35, version: new, part: d }
           - { api: 34, version: released, part: a } # the released app takes the same steps, to see what changed. It never fails the run
           - { api: 34, version: released, part: b }
-          - { api: 34, version: released, part: c, gpu: swangle_indirect }
+          - { api: 34, version: released, part: c }
           - { api: 34, version: released, part: d }
     steps:
       - uses: actions/checkout@v5
@@ -70,6 +70,6 @@ jobs:
           profile: pixel_6
           cores: 4
           ram-size: 4096M
-          emulator-options: -no-window -gpu ${{ matrix.gpu || 'swiftshader_indirect' }} -noaudio -no-boot-anim -camera-back none
+          emulator-options: -no-window -gpu ${{ matrix.api == 29 && 'swiftshader_indirect' || 'lavapipe' }} -noaudio -no-boot-anim -camera-back none
           disable-animations: false
           script: node tests/phone.mjs
