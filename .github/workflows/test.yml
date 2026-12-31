@@ -22,15 +22,18 @@ jobs:
 
   phone:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
         include:
           - { api: 29, version: new }
-          - { api: 34, version: new }
-          - { api: 35, version: new }
-          - { api: 34, version: released } # the same steps on the last release, to see what changed. Never fails the run
+          - { api: 34, version: new, half: a }
+          - { api: 34, version: new, half: b }
+          - { api: 35, version: new, half: a }
+          - { api: 35, version: new, half: b }
+          - { api: 34, version: released, half: a }
+          - { api: 34, version: released, half: b } # the same steps on the last release, to see what changed. Never fails the run
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
@@ -52,6 +55,7 @@ jobs:
         env:
           APK: app.apk
           API: ${{ matrix.api }}
+          HALF: ${{ matrix.half }}
           OLD: ${{ matrix.version == 'released' && '1' || '' }}
         with:
           api-level: ${{ matrix.api }}
@@ -59,7 +63,7 @@ jobs:
           arch: x86_64
           profile: pixel_6
           cores: 4
-          ram-size: 6144M
+          ram-size: 4096M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: false
           script: node tests/phone.mjs
