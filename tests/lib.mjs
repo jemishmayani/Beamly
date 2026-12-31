@@ -9,6 +9,7 @@ window.T = { get doc() { return doc; }, get photo() { return photo; }, get shot(
 window.PX = c => c.getContext('2d').getImageData(0, 0, c.width, c.height).data; window.APART = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]); return a.length === b.length ? s / a.length * 4 / 3 : 999; };`;
 export const web = http.createServer((q, r) => {
   const u = decodeURIComponent(new URL(q.url, 'http://x').pathname), over = web.over[u]; if (over) { r.writeHead(200, { 'content-type': u.endsWith('.js') ? 'text/javascript' : 'application/octet-stream' }); return r.end(over); }
+  if (u === '/favicon.ico') { r.writeHead(204); return r.end(); }
   const f = ['/debug/assets/www', '/main/assets/www'].map(d => ROOT + d + u).find(f => fs.existsSync(f) && fs.statSync(f).isFile()); if (!f) { r.writeHead(404); return r.end(); }
   r.writeHead(200, { 'content-type': TYPES[path.extname(f).slice(1)] || 'application/octet-stream', 'cache-control': 'no-store' }); u === '/js/app.js' ? r.end(fs.readFileSync(f, 'utf8') + PEEK) : fs.createReadStream(f).pipe(r);
 }); web.over = {}; await new Promise(r => web.listen(0, r));

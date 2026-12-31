@@ -795,7 +795,7 @@ window.beamlyInsets = (t, r, b, l) => { for (const [k, v] of Object.entries({ t,
 window.beamlyKeyboard = k => { document.documentElement.style.setProperty('--k', k + 'px'); if (k) setTimeout(() => document.activeElement?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 60); };
 window.beamlyIncoming = async () => {
   if (beamlyIncoming.on) return; beamlyIncoming.on = true;
-  try { while (device.waiting()) { const saving = $('dlg').dataset.busy; await free(); if (saving) await pause(1400); /* time to see that it was saved */ const b = await device.incoming(); if (b) { if ($('dlg').open) $('dlg').close(); await opening(b); } } } finally { beamlyIncoming.on = false; }
+  try { while (device.waiting()) { const saving = $('dlg').dataset.busy; await free(); if (saving) await pause(1400); /* time to see that it was saved */ const b = await device.incoming(); if (b) { if ($('dlg').open) $('dlg').close(); await opening(b); } else dialog('<h2>Couldn’t open that photo</h2><p>The other app didn’t hand it over. Open it from here with Choose a photo.</p>' + OK, (b, d) => d.close()); } } finally { beamlyIncoming.on = false; }
 };
 
 new ResizeObserver(draw).observe(el);
