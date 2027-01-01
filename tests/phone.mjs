@@ -74,7 +74,7 @@ await part('turning the photo', 'c', async () => {
 });
 await part('screen and Back', 'a', async () => { await open('day.jpg');
   sh('wm', 'user-rotation', 'lock', '1'); await nap(4000); ok('the screen turns', await js(`return innerWidth > innerHeight`)); shot('sideways'); ok('the edit is still there sideways', await js(`return ${EDIT}`)); sh('wm', 'user-rotation', 'lock', '0'); await nap(3000);
-  await brighter(); for (let i = 0; i < 5 && await js(`return ${EDIT}`); i++) { sh('input', 'keyevent', '4'); await nap(1500); } ok('Back leads home step by step', await until(HOME, 8000)); await nap(2500); shot('home');
+  await brighter(); for (let i = 0; i < 5 && await js(`return ${EDIT}`); i++) { sh('input', 'keyevent', '4'); await nap(1500); } ok('Back leads home step by step', await until(HOME, 8000)); await nap(2500); shot('home'); const l = await js(`return [...document.querySelectorAll('.past')].map(e => { const r = e.getBoundingClientRect(); return [Math.round(r.left), +(r.width / innerWidth).toFixed(2)]; })`); ok('the edits stand in two columns', l.length > 1 && new Set(l.map(r => r[0])).size === 2 && l.every(r => r[1] < .5), JSON.stringify(l));
 });
 await part('brought back', 'd', async () => { await open('day.jpg'); await brighter(); await nap(2500);
   const again = async () => { await until(`document.querySelector('.past button')`); await js(`document.querySelector('.past button').click()`); await until(EDIT); await nap(3500); }; if (await js(`return ${EDIT}`)) { await js(`document.getElementById('close').click()`); await until(HOME); await nap(1500); } await again();

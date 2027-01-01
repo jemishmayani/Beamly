@@ -561,36 +561,32 @@ async function leave() {
   try {
     const changed = undo.length, show = () => { home(); if (changed) { $('scroll').scrollTop = 0; hint('hold', 'Hold an edit to remove it', 3200); } }; // a changed edit is now the first one
     if (!dirty) { leaving = saveDraft.on; show(); await leaving; await recent(); return; }
-    const thumb = await picture(large()).catch(() => ''); leaving = saveDraft(thumb); cards(await shaped([{ id: draft, at: Date.now(), thumb }, ...(recent.list || []).filter(e => e.id !== draft)].slice(0, drafts.KEEP))); show(); await leaving; await recent();
+    const thumb = await picture(SMALL).catch(() => ''); leaving = saveDraft(thumb); cards(await shaped([{ id: draft, at: Date.now(), thumb }, ...(recent.list || []).filter(e => e.id !== draft)].slice(0, drafts.KEEP))); show(); await leaving; await recent();
   } finally { leave.on = false; }
 }
 
 // ---------- your edit is kept as you go ----------
 function later() { clearTimeout(later.t); later.t = setTimeout(() => { if (g || sliding || handling) later(); else saveDraft(); }, 1200); }
 async function picture(max) { const [w, h] = extent(), k = max / Math.max(w, h); return (await eng.render(shown(snap().doc), Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k)), () => {})).toDataURL('image/jpeg', .82); }
-const large = () => (recent.list || []).length < 3 ? 1200 : 720; // the first few show large on the home screen
+const SMALL = 900; // the picture of an edit on the home screen, its long side
 async function saveDraft(small) {
   if (!doc || !dirty) return saveDraft.on; clearTimeout(later.t);
   const id = draft, src = photo, { base, ...view } = shot, d = snap().doc, n = uid, at = Date.now(); dirty = false; const png = m => m ? drafts.file(m, m.c, 'image/png') : null;
   // One after the other, so an older version can never land on top of a newer one.
   return saveDraft.on = Promise.resolve(saveDraft.on).then(async () => { try {
     const layers = await Promise.all(d.layers.map(async l => ({ ...l, before: await png(l.before), mask: await png(l.mask) })));
-    const file = await drafts.file(base, base, 'image/jpeg', .97), thumb = small ?? ((photo === src && !$('dlg').dataset.busy ? await picture(large()).catch(() => '') : '') || recent.list?.find(e => e.id === id)?.thumb || '');
+    const file = await drafts.file(base, base, 'image/jpeg', .97), thumb = small ?? ((photo === src && !$('dlg').dataset.busy ? await picture(SMALL).catch(() => '') : '') || recent.list?.find(e => e.id === id)?.thumb || '');
     await drafts.save({ id, at, thumb, photo: file, view, doc: { ...d, layers }, uid: n });
   } catch (x) { console.error(x); if (draft === id) dirty = true; if (!saveDraft.told) { saveDraft.told = true; note('This edit can’t be kept for later. Your phone may be low on storage.', 4000); } } });
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) saveDraft(); });
 async function recent() { let l = []; try { l = await drafts.list(); } catch (x) { console.error(x); } cards(recent.list = await shaped(l)); }
 const ago = t => { const d = new Date(t), n = new Date(), day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()), k = Math.round((day(n) - day(d)) / 864e5); return k < 1 ? 'Today, ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : k < 2 ? 'Yesterday' : k < 7 ? d.toLocaleDateString([], { weekday: 'long' }) : d.toLocaleDateString([], { day: 'numeric', month: 'long' }); };
-// Your edits are a gallery, and each goes under the shorter column. While that would leave the screen bare, they show large instead, one to a row.
-const tall = e => e.tall || 1, shaped = l => Promise.all(l.map(e => e.tall || !e.thumb ? e : new Promise(ok => { const i = new Image(); i.onload = () => ok({ ...e, tall: i.naturalHeight / i.naturalWidth }); i.onerror = () => ok(e); i.src = e.thumb; })));
+// Your edits are a gallery in two columns, more on a wide screen. Each goes under the shorter one. Only a very long or very flat picture is cut, so that it neither fills the screen nor becomes too thin to tap.
+const tall = e => Math.min(2.2, Math.max(.4, e.tall || 1)), shaped = l => Promise.all(l.map(e => e.tall || !e.thumb ? e : new Promise(ok => { const i = new Image(); i.onload = () => ok({ ...e, tall: i.naturalHeight / i.naturalWidth }); i.onerror = () => ok(e); i.src = e.thumb; })));
 function columns(l) {
-  const s = getComputedStyle(document.documentElement), [t, r, b, f] = ['--t', '--r', '--b', '--l'].map(k => parseFloat(s.getPropertyValue(k)) || 0), w = innerWidth - r - f - 32, room = innerHeight - t - b - 260;
-  for (let n = Math.min(l.length, Math.max(2, Math.floor(w / 240))); n > 1; n--) {
-    const c = Array.from({ length: n }, () => ({ h: 0, l: [] })); for (const e of l) { const k = c.reduce((a, b) => b.h < a.h - 1 ? b : a); k.l.push(e); k.h += tall(e) * (w - 8 * (n - 1)) / n + 8; }
-    if (Math.max(...c.map(k => k.h)) > room * .75) return c.map(k => k.l);
-  }
-  return [l];
+  const s = getComputedStyle(document.documentElement), w = innerWidth - ['--r', '--l'].reduce((a, k) => a + (parseFloat(s.getPropertyValue(k)) || 0), 32), n = Math.max(2, Math.floor(w / 240)), c = Array.from({ length: n }, () => ({ h: 0, l: [] }));
+  for (const e of l) { const k = c.reduce((a, b) => b.h < a.h - 1 ? b : a); k.l.push(e); k.h += tall(e) * (w - 8 * (n - 1)) / n + 8; } return c.map(k => k.l);
 }
 function cards(l) {
   cards.now = l; document.body.dataset.edits = l.length ? 'some' : 'none';

@@ -1,2 +1,1 @@
-- Taking a film frame off no longer turns the whole photo white, on screen or in the saved file
-- Film grain, damage, halation and bloom work without a frame, also after you have looked at the frames
+- Your edits on the home screen are smaller, in two columns side by side

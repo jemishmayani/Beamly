@@ -67,6 +67,15 @@ await test('one edit after another', async () => {
   const white = await js(() => { const c = document.createElement('canvas'); c.width = c.height = 40; const x = c.getContext('2d'); x.drawImage(document.getElementById('gl'), 0, 0, 40, 40); const d = PX(c); let n = 0; for (let i = 0; i < d.length; i += 4) n += d[i] + d[i + 1] + d[i + 2] > 750; return n / 1600; }); ok('and the screen shows it', white < .2, white); ok('no errors', !a.errs.length, a.errs);
 });
 
+await test('the home screen', async () => {
+  const a = await app(), { p, js } = a, see = () => js(() => [...document.querySelectorAll('.past')].map(e => { const r = e.getBoundingClientRect(); return [r.left, r.width, r.height, r.top].map(Math.round); }));
+  for (const [n, [w, h]] of [[900, 600], [600, 900], [400, 3000], [3000, 400]].entries()) {
+    await a.open(w, h, SKY); await js(() => { T.push(); T.doc.adj.exposure = .2; }); await a.home(); const l = await see(), half = (412 - 32 - 8) / 2;
+    ok(`${n + 1} edit${n ? 's' : ''} at half the width`, l.length === n + 1 && l.every(r => Math.abs(r[1] - half) < 2), l); if (n) ok('in two columns', new Set(l.map(r => r[0])).size === 2, l);
+  }
+  const l = await see(); ok('none is too thin to tap or longer than the screen', l.every(r => r[2] >= 48 && r[2] < 600), l); await js(() => document.querySelectorAll('.past button:first-child')[1].click()); ok('an edit opens', await p.waitForFunction(() => document.body.dataset.screen === 'edit', null, { timeout: 8000 }).then(() => true, () => false)); ok('no errors', !a.errs.length, a.errs);
+});
+
 await test('light', async () => {
   const a = await app(), { js } = a; await a.open(1200, 800, SKY); const burnt = l => js(async l => { const y = T.FX[l] ? T.newFx(l) : T.newLight(l), d = await T.beam({ adj: T.ZERO, film: T.FILM0, layers: [y] }, 600, 400); let n = 0, sum = 0; for (let i = 0; i < d.length; i += 4) { if (Math.min(d[i], d[i + 1], d[i + 2]) > 225) n++; sum += Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]); } return [Math.round(n / d.length * 400), Math.round(sum / d.length * 4)]; }, l);
   for (const [l, most] of [['Sun rays', 3], ['Moonlight', 3], ['fog-valley', 5], ['fog-rolling', 5], ['smoke-white', 5], ['light_leaks-peach', 12]]) { const b = await burnt(l); ok(`${l}: a bright sky doesn't burn out to white`, b[0] <= most, b); }

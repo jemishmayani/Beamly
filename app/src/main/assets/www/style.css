@@ -21,8 +21,8 @@ h1{flex:1;font:600 23px/1 Unbounded,sans-serif;letter-spacing:-.03em;margin:0}
 #scroll{position:absolute;inset:0;padding:0 var(--r) calc(var(--b) + 104px) var(--l);overflow-y:auto;scrollbar-width:none;display:flex;flex-direction:column}#scroll::-webkit-scrollbar{display:none}
 #hello{flex:none;margin:0;padding:calc(var(--t) + 104px) 22px 14px;font:400 34px/1.2 var(--face);letter-spacing:-.024em}[data-edits=none] :is(#hello,#grid),[data-edits=some] #none{display:none}
 #none{margin:auto;padding:calc(var(--t) + 68px) 24px 0;text-align:center;color:var(--dim)}#none b{display:block;margin-bottom:6px;font:400 28px/1.2 var(--face);letter-spacing:-.018em;color:var(--cream)}
-/* --a is how tall a picture is for its width, --room the height that is free on the screen. Side by side the columns share the width. One to a row, a picture is never taller than the screen. */
-#grid{--room:max(150px,calc(100vh - var(--t) - var(--b) - 264px));flex:1 0 auto;display:flex;align-items:flex-start;gap:8px;padding:0 16px}#grid>div{flex:1 1 0;display:grid;gap:8px}#grid>div:only-child{align-self:center}#grid>div:only-child .past{width:min(100%,var(--room)/var(--a));margin-inline:auto}
+/* --a is how tall a picture is for its width. */
+#grid{flex:1 0 auto;display:flex;align-items:flex-start;gap:8px;padding:0 16px}#grid>div{flex:1 1 0;min-width:0;display:grid;gap:8px}
 .past{position:relative}.past button:first-child{display:block;width:100%;aspect-ratio:1/var(--a);overflow:hidden;border-radius:8px;background:var(--lift)}.past img{display:block;width:100%;height:100%;object-fit:cover}.past .x{position:absolute;right:0;bottom:0;width:48px;height:48px;opacity:0;pointer-events:none}
 #start{position:absolute;z-index:2;left:var(--l);right:var(--r);bottom:0;display:grid;padding:34px 20px calc(var(--b) + 16px);background:linear-gradient(#17171700,var(--ground) 46%);pointer-events:none}#start button{pointer-events:auto;width:100%;max-width:480px;margin-inline:auto}
 .main{height:56px;border-radius:28px;background:var(--main);color:var(--brown);display:flex;align-items:center;justify-content:center;gap:10px;font-weight:500;font-size:16.5px;position:relative}
