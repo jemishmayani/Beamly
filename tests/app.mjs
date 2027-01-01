@@ -54,6 +54,19 @@ await test('kept edits', async () => {
   const n = await app({ context: a.context }); await n.p.waitForTimeout(1500); ok('an ordinary start shows the home screen', await n.js(() => document.body.dataset.screen) === 'home'); ok('no errors', !a.errs.length, a.errs);
 });
 
+await test('one edit after another', async () => {
+  const a = await app(), { p, js } = a; await a.open(900, 1200, SKY); await a.press('[data-tab=film]'); await a.press('[data-a=tool][data-v=frame]'); await p.waitForTimeout(1500);
+  const r = await js(async () => {
+    const { FRAMES } = await import('./js/frames.js'), draw = f => T.beam({ ...T.doc, film: { ...T.doc.film, ...f } }, 120, 160), marks = { dust: .5, scratch: .5 }, bad = [];
+    const plain = await draw({}); window.want = null; // the first one that is drawn with damage and no frame, before any strip of film
+    for (const f of ['slide', ...Object.keys(FRAMES)]) { await draw({ ...marks, frame: f }); const none = await draw(marks); want ||= none; const d = APART(none, want); if (d > .3) bad.push(f + ' ' + d.toFixed(0)); }
+    return { bad, near: APART(want, plain) };
+  });
+  ok('taking a frame off leaves only the photo and its damage', !r.bad.length && r.near < 25, [r.near, ...r.bad].slice(0, 9));
+  await js(() => { T.doc.film.dust = .5; T.panel(); T.draw(); }); await a.press('[data-a=page][data-v=giant]'); await a.press('[data-a=frame][data-v=dome]'); await p.waitForTimeout(2500); await a.press('[data-a=frame][data-v=""]'); await p.waitForTimeout(2500);
+  const white = await js(() => { const c = document.createElement('canvas'); c.width = c.height = 40; const x = c.getContext('2d'); x.drawImage(document.getElementById('gl'), 0, 0, 40, 40); const d = PX(c); let n = 0; for (let i = 0; i < d.length; i += 4) n += d[i] + d[i + 1] + d[i + 2] > 750; return n / 1600; }); ok('and the screen shows it', white < .2, white); ok('no errors', !a.errs.length, a.errs);
+});
+
 await test('light', async () => {
   const a = await app(), { js } = a; await a.open(1200, 800, SKY); const burnt = l => js(async l => { const y = T.FX[l] ? T.newFx(l) : T.newLight(l), d = await T.beam({ adj: T.ZERO, film: T.FILM0, layers: [y] }, 600, 400); let n = 0, sum = 0; for (let i = 0; i < d.length; i += 4) { if (Math.min(d[i], d[i + 1], d[i + 2]) > 225) n++; sum += Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]); } return [Math.round(n / d.length * 400), Math.round(sum / d.length * 4)]; }, l);
   for (const [l, most] of [['Sun rays', 3], ['Moonlight', 3], ['fog-valley', 5], ['fog-rolling', 5], ['smoke-white', 5], ['light_leaks-peach', 12]]) { const b = await burnt(l); ok(`${l}: a bright sky doesn't burn out to white`, b[0] <= most, b); }

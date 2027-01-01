@@ -1,9 +1,2 @@
-- Saving is safe again: a photo shared to Beamly during a save could end up in the saved file instead of your own
-- Film frames no longer turn orange after the app has been in the background
-- Cropping keeps the photo perfectly sharp, and turning it many times no longer uses up the phone's memory
-- HEIC photos open, and see-through pictures get a white background
-- Fog, smoke and sun rays keep the sky and its colours instead of burning them out to white
-- Lights keep their size when you turn or crop the photo
-- Panoramas and long screenshots keep up to 8192 pixels
-- If Android closes the app, or the phone runs out of memory, your edit comes back
-- Beamly stays open when another app shares a photo that can't be read, and says so
+- Taking a film frame off no longer turns the whole photo white, on screen or in the saved file
+- Film grain, damage, halation and bloom work without a frame, also after you have looked at the frames

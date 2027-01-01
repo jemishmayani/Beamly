@@ -12,6 +12,8 @@ const FX = Object.fromEntries(EFFECTS.map(e => [e.id, e]));
 const CLEANS = ['noise', 'cnoise', 'sharpen', 'defringe'];
 const SRC = { CLEAN, BASE, EFFECT, LIGHT, GLOW, BLUR, FILM, SHOW };
 
+const NONE = { 5126: 0, 5124: 0, 35667: [0, 0], 35664: [0, 0], 35665: [0, 0, 0], 35666: [0, 0, 0, 0] }; // by WebGL's own numbers: float, int, ivec2, vec2, vec3, vec4
+
 export class Engine {
   constructor(canvas, onReady) {
     this.canvas = canvas; this.onReady = onReady; this.tex = new Map(); this.photo = null; this.tick = 0;
@@ -234,8 +236,9 @@ export class Engine {
     gl.useProgram(p); gl.bindFramebuffer(gl.FRAMEBUFFER, out ? out.f : null); gl.viewport(0, 0, this.bw, this.bh);
     const all = { region, flip, size: [this.w, this.h], ...uni }; let n = 0;
     for (const [k, t] of Object.entries(tex)) if (u[k]) { gl.activeTexture(gl.TEXTURE0 + n); gl.bindTexture(k === 'lut' ? gl.TEXTURE_3D : gl.TEXTURE_2D, t || this.white); gl.uniform1i(u[k][0], n++); }
-    for (const [k, v] of Object.entries(all)) {
-      if (!u[k] || k in tex) continue; const [l, type] = u[k];
+    // A value that isn't given is nothing. The graphics chip would otherwise still use the one from the picture before, such as another frame's.
+    for (const k in u) {
+      if (k in tex) continue; const [l, type] = u[k], v = all[k] ?? NONE[type]; if (v === undefined) continue;
       if (type === gl.FLOAT) gl.uniform1f(l, v); else if (type === gl.INT) gl.uniform1i(l, v);
       else if (type === gl.INT_VEC2) gl.uniform2iv(l, v); else if (type === gl.FLOAT_VEC2) gl.uniform2fv(l, v); else if (type === gl.FLOAT_VEC3) gl.uniform3fv(l, v); else gl.uniform4fv(l, v);
     }
